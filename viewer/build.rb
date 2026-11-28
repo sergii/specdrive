@@ -19,6 +19,7 @@ mapping = {
   "viewer/lib/requirement_suggestions.rb" => "lib/requirement_suggestions.rb",
   "viewer/lib/suggestion_report.rb" => "lib/suggestion_report.rb",
   "viewer/lib/ai_review.rb" => "lib/ai_review.rb",
+  "viewer/lib/scenario_expansion.rb" => "lib/scenario_expansion.rb",
   "LICENSE" => "LICENSE"
 }
 %w[
