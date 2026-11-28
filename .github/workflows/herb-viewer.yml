@@ -5,6 +5,7 @@ on:
       - 'viewer/**'
       - 'examples/herb_lab/coverage.rb'
       - 'test/support/isolated_coverage_smoke.rb'
+      - 'test/support/ui_test_gaps_smoke.rb'
       - '.github/workflows/herb-viewer.yml'
   workflow_dispatch:
 permissions:
@@ -29,5 +30,6 @@ jobs:
           ruby viewer/build.rb "$RUNNER_TEMP/coverage-viewer"
           cp test/support/isolated_coverage_smoke.rb "$RUNNER_TEMP/coverage-smoke.rb"
           (cd "$RUNNER_TEMP"; env -u RUBYOPT -u RUBYLIB -u BUNDLE_GEMFILE ruby coverage-smoke.rb "$RUNNER_TEMP/coverage-viewer/bin/viewer")
+          ruby test/support/ui_test_gaps_smoke.rb "$RUNNER_TEMP/coverage-viewer/bin/viewer"
           test ! -e "$RUNNER_TEMP/coverage-viewer/runtime"
           test ! -e "$RUNNER_TEMP/coverage-viewer/examples"
