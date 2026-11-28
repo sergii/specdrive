@@ -54,6 +54,17 @@ jobs:
           "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" expansion-request herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/variants.json herb-rails-results/expansion-request.json
           "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" expansion-review herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/variants.json herb-rails-results/simulated-expansion-response.json herb-rails-results/expansion-review.json
           cp examples/herb_lab/rails/Gemfile.lock herb-rails-results/
+      - name: Compile actual existing Gherkin fixture with Cucumber Messages
+        run: |
+          work="$RUNNER_TEMP/dedup-fixture"
+          mkdir -p "$work"
+          cp examples/herb_lab/rails/dedup/* "$work/"
+          npm install --prefix "$work" --no-audit --no-fund @cucumber/cucumber@12.2.0
+          (cd "$work"; ./node_modules/.bin/cucumber-js --dry-run --require support.cjs --format message:messages.ndjson existing.feature)
+          cp "$work/messages.ndjson" herb-rails-results/existing-messages.ndjson
+          bundle exec ruby test/support/ui_gherkin_dedup_smoke.rb "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/existing-messages.ndjson herb-rails-results/variants.json herb-rails-results/simulated-expansion-response.json
+          "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" dedup herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/existing-messages.ndjson "$GITHUB_SHA" herb-rails-results/dedup.json
+          "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" expansion-dedup herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/variants.json herb-rails-results/simulated-expansion-response.json herb-rails-results/existing-messages.ndjson "$GITHUB_SHA" herb-rails-results/expansion-dedup.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
