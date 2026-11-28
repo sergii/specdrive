@@ -18,6 +18,7 @@ mapping = {
   "viewer/lib/test_gaps.rb" => "lib/test_gaps.rb",
   "viewer/lib/requirement_suggestions.rb" => "lib/requirement_suggestions.rb",
   "viewer/lib/suggestion_report.rb" => "lib/suggestion_report.rb",
+  "viewer/lib/ai_review.rb" => "lib/ai_review.rb",
   "LICENSE" => "LICENSE"
 }
 %w[
