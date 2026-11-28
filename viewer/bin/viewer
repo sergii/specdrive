@@ -4,7 +4,7 @@ $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
 require "domstride/consumer"
 require "json"
 
-usage = "Usage: viewer --version | report DIRECTORY [OUTPUT_HTML] | replay DIRECTORY [OUTPUT_HTML] | coverage MAPPING_JSON OUTPUT_HTML | coverage-bundle MAPPING_JSON NEW_DIRECTORY | docs export --synthetic-reference RUN_DIRECTORY"
+usage = "Usage: viewer --version | report DIRECTORY [OUTPUT_HTML] | replay DIRECTORY [OUTPUT_HTML] | coverage MAPPING_JSON OUTPUT_HTML | coverage-bundle MAPPING_JSON NEW_DIRECTORY | gaps MAPPING_JSON OUTPUT_JSON | docs export --synthetic-reference RUN_DIRECTORY"
 begin
   case ARGV.shift
   when "--version"
@@ -29,6 +29,15 @@ begin
     abort usage unless ARGV.size == 2
     require_relative "../lib/coverage_bundle"
     puts CoverageBundle.export(ARGV[0],ARGV[1])
+  when "gaps"
+    abort usage unless ARGV.size == 2
+    require_relative "../lib/test_gaps"
+    input, output = ARGV
+    raise ArgumentError, "Expected regular non-symlink input file" unless File.file?(input) && !File.symlink?(input)
+    raise ArgumentError, "Mapping too large for research preview" if File.size(input) > 10 * 1024 * 1024
+    report = UITestGaps.analyze(JSON.parse(File.read(input)))
+    File.open(output, File::WRONLY | File::CREAT | File::EXCL, 0o600) { |file| file.write(JSON.pretty_generate(report) + "\n") }
+    puts File.expand_path(output)
   when "docs"
     abort usage unless ARGV.size == 3 && ARGV[0] == "export" && ARGV[1] == "--synthetic-reference"
     script = File.expand_path("../lib/domstride/documentation/export-docs.cjs", __dir__)
