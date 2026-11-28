@@ -45,6 +45,8 @@ jobs:
           "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" gaps herb-rails-results/rails-mapping.json herb-rails-results/test-gaps.json
           bundle exec ruby test/support/ui_requirement_suggestions_smoke.rb "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" herb-rails-results/rails-mapping.json herb-rails-results/requirements.json
           "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" suggestions herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/suggestions.json
+          "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" suggestions-html herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/suggestions.html
+          test -s herb-rails-results/suggestions.html
           cp examples/herb_lab/rails/Gemfile.lock herb-rails-results/
       - uses: actions/upload-artifact@v4
         if: always()

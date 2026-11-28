@@ -2,6 +2,7 @@ require "json"
 require "tmpdir"
 require "open3"
 require_relative "../../viewer/lib/requirement_suggestions"
+require_relative "../../viewer/lib/suggestion_report"
 
 def check(value,message)
   raise message unless value
@@ -41,6 +42,17 @@ check(results.map { |r| r["disposition"] } == %w[draft_for_review review_evidenc
 check(results.first["gherkin_draft"] == "Scenario: Open first pet card\n  Given Milo and Luna are listed\n  When I open Milo's card\n  Then The result displays Milo","Changed business wording")
 check(results.drop(1).none? { |r| r.key?("gherkin_draft") },"Invented draft")
 check(report == UIRequirementSuggestions.analyze(mapping,requirements),"Non-deterministic output")
+html = UISuggestionReport.render(report)
+check(html.include?("Draft for review") && html.include?("Review evidence first") && html.include?("No eligible gap observed"),"Missing dispositions")
+check(html.scan("<pre>").size == 1 && html.include?("Then The result displays Milo"),"Wrong rendered draft count")
+check(html.include?("Content-Security-Policy") && !html.include?("<script"),"Active content in report")
+hostile = Marshal.load(Marshal.dump(requirements))
+hostile["requirements"][0]["title"] = "<script>alert(1)</script>"
+hostile["requirements"][0]["reference"] = "<img src=x onerror=alert(1)>"
+escaped = UISuggestionReport.render(UIRequirementSuggestions.analyze(mapping,hostile))
+check(escaped.include?("&lt;script&gt;") && escaped.include?("&lt;img") && !escaped.include?("<script") && !escaped.include?("<img"),"Unescaped requirement text")
+empty = UISuggestionReport.render(UIRequirementSuggestions.analyze(mapping,requirements.merge("requirements"=>[])))
+check(empty.include?("No requirements supplied."),"Missing empty state")
 reject(mapping,requirements.merge("source_revision"=>"stale"))
 reject(mapping.merge("source_revision"=>"local-unversioned"),requirements.merge("source_revision"=>"local-unversioned"))
 reject(mapping,requirements.merge("requirements"=>[requirement("x","unknown")]))
@@ -60,6 +72,12 @@ if ARGV[0]
     _,err,status = invoke.call("suggestions",input,req,output)
     check(status.success?,"Isolated suggestions failed: #{err}")
     check(JSON.parse(File.read(output))==report,"Isolated report mismatch")
+    page = File.join(dir,"suggestions.html")
+    _,err,status = invoke.call("suggestions-html",input,req,page)
+    check(status.success?,"Isolated suggestion HTML failed: #{err}")
+    check(File.read(page)==html,"Isolated HTML mismatch")
+    check(!invoke.call("suggestions-html",input,req,page).last.success?,"HTML overwrite accepted")
+    check(File.read(page)==html,"Existing HTML changed")
     check(!invoke.call("suggestions",input,req,output).last.success?,"Overwrite accepted")
     File.symlink(req,File.join(dir,"link.json"))
     check(!invoke.call("suggestions",input,File.join(dir,"link.json"),File.join(dir,"bad.json")).last.success?,"Symlink accepted")

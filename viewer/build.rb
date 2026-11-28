@@ -17,6 +17,7 @@ mapping = {
   "viewer/lib/coverage_bundle.rb" => "lib/coverage_bundle.rb",
   "viewer/lib/test_gaps.rb" => "lib/test_gaps.rb",
   "viewer/lib/requirement_suggestions.rb" => "lib/requirement_suggestions.rb",
+  "viewer/lib/suggestion_report.rb" => "lib/suggestion_report.rb",
   "LICENSE" => "LICENSE"
 }
 %w[
