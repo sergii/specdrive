@@ -47,6 +47,9 @@ jobs:
           "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" suggestions herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/suggestions.json
           "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" suggestions-html herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/suggestions.html
           test -s herb-rails-results/suggestions.html
+          bundle exec ruby test/support/ui_ai_review_smoke.rb "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/simulated-ai-response.json
+          "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" ai-request herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/ai-request.json
+          "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" ai-review herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/simulated-ai-response.json herb-rails-results/ai-review.json
           cp examples/herb_lab/rails/Gemfile.lock herb-rails-results/
       - uses: actions/upload-artifact@v4
         if: always()
