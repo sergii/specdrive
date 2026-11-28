@@ -8,6 +8,7 @@ on:
       - 'test/support/ui_test_gaps_smoke.rb'
       - 'test/support/ui_requirement_suggestions_smoke.rb'
       - 'test/support/ui_ai_review_smoke.rb'
+      - 'test/support/ui_scenario_expansion_smoke.rb'
       - '.github/workflows/herb-viewer.yml'
   workflow_dispatch:
 permissions:
@@ -35,5 +36,6 @@ jobs:
           ruby test/support/ui_test_gaps_smoke.rb "$RUNNER_TEMP/coverage-viewer/bin/viewer"
           ruby test/support/ui_requirement_suggestions_smoke.rb "$RUNNER_TEMP/coverage-viewer/bin/viewer"
           ruby test/support/ui_ai_review_smoke.rb "$RUNNER_TEMP/coverage-viewer/bin/viewer"
+          ruby test/support/ui_scenario_expansion_smoke.rb "$RUNNER_TEMP/coverage-viewer/bin/viewer"
           test ! -e "$RUNNER_TEMP/coverage-viewer/runtime"
           test ! -e "$RUNNER_TEMP/coverage-viewer/examples"

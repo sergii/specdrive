@@ -4,7 +4,7 @@ $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
 require "domstride/consumer"
 require "json"
 
-usage = "Usage: viewer --version | report DIRECTORY [OUTPUT_HTML] | replay DIRECTORY [OUTPUT_HTML] | coverage MAPPING_JSON OUTPUT_HTML | coverage-bundle MAPPING_JSON NEW_DIRECTORY | gaps MAPPING_JSON OUTPUT_JSON | suggestions MAPPING_JSON REQUIREMENTS_JSON OUTPUT_JSON | suggestions-html MAPPING_JSON REQUIREMENTS_JSON OUTPUT_HTML | ai-request MAPPING_JSON REQUIREMENTS_JSON OUTPUT_JSON | ai-review MAPPING_JSON REQUIREMENTS_JSON RESPONSE_JSON OUTPUT_JSON | docs export --synthetic-reference RUN_DIRECTORY"
+usage = "Usage: viewer --version | report DIRECTORY [OUTPUT_HTML] | replay DIRECTORY [OUTPUT_HTML] | coverage MAPPING_JSON OUTPUT_HTML | coverage-bundle MAPPING_JSON NEW_DIRECTORY | gaps MAPPING_JSON OUTPUT_JSON | suggestions MAPPING_JSON REQUIREMENTS_JSON OUTPUT_JSON | suggestions-html MAPPING_JSON REQUIREMENTS_JSON OUTPUT_HTML | ai-request MAPPING_JSON REQUIREMENTS_JSON OUTPUT_JSON | ai-review MAPPING_JSON REQUIREMENTS_JSON RESPONSE_JSON OUTPUT_JSON | expansion-request MAPPING_JSON REQUIREMENTS_JSON VARIANTS_JSON OUTPUT_JSON | expansion-review MAPPING_JSON REQUIREMENTS_JSON VARIANTS_JSON RESPONSE_JSON OUTPUT_JSON | docs export --synthetic-reference RUN_DIRECTORY"
 begin
   command = ARGV.shift
   case command
@@ -66,6 +66,18 @@ begin
       JSON.parse(File.read(path))
     end
     result = command == "ai-request" ? UIAIReview.request(*inputs) : UIAIReview.validate(*inputs)
+    File.open(output, File::WRONLY | File::CREAT | File::EXCL, 0o600) { |file| file.write(JSON.pretty_generate(result) + "\n") }
+    puts File.expand_path(output)
+  when "expansion-request", "expansion-review"
+    abort usage unless ARGV.size == (command == "expansion-request" ? 4 : 5)
+    require_relative "../lib/scenario_expansion"
+    output = ARGV.pop
+    inputs = ARGV.map do |path|
+      raise ArgumentError, "Expected regular non-symlink input file" unless File.file?(path) && !File.symlink?(path)
+      raise ArgumentError, "Input too large" if File.size(path) > 10 * 1024 * 1024
+      JSON.parse(File.read(path))
+    end
+    result = command == "expansion-request" ? UIScenarioExpansion.request(*inputs) : UIScenarioExpansion.validate(*inputs)
     File.open(output, File::WRONLY | File::CREAT | File::EXCL, 0o600) { |file| file.write(JSON.pretty_generate(result) + "\n") }
     puts File.expand_path(output)
   when "docs"

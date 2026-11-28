@@ -50,6 +50,9 @@ jobs:
           bundle exec ruby test/support/ui_ai_review_smoke.rb "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/simulated-ai-response.json
           "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" ai-request herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/ai-request.json
           "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" ai-review herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/simulated-ai-response.json herb-rails-results/ai-review.json
+          bundle exec ruby test/support/ui_scenario_expansion_smoke.rb "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results
+          "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" expansion-request herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/variants.json herb-rails-results/expansion-request.json
+          "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" expansion-review herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/variants.json herb-rails-results/simulated-expansion-response.json herb-rails-results/expansion-review.json
           cp examples/herb_lab/rails/Gemfile.lock herb-rails-results/
       - uses: actions/upload-artifact@v4
         if: always()
