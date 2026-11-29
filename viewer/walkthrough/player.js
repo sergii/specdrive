@@ -81,7 +81,7 @@ function render(guided=false){
     img.onload=()=>{if(token!==generation)return;layout();showTransition(img,guided)};img.onerror=()=>{if(token===generation)clearMedia("PNG could not be decoded.")};
     img.src="data:image/png;base64,"+asset.data;
   }else{
-    $("evidence").textContent="Reconstructed DOM · restricted markup, not original pixels";
+    $("evidence").textContent=step.derivation?.policy==="dom-minimize-v1"?"Derived DOM · declared minimization, not original pixels":"Reconstructed DOM · restricted markup, not original pixels";
     let markup;try{markup=safeMarkup(asset.markup)}catch{clearMedia("Snapshot exceeds safe preview limits.");return}
     const frame=document.createElement("iframe");frame.title="Inert reconstructed application";frame.setAttribute("sandbox","allow-same-origin");
     const {width,height}=variant.viewport;stage.style.width=width+"px";
