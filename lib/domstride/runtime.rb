@@ -8,7 +8,7 @@ require_relative "configuration"
 module Specdrive
   module Runtime
     ROOT = File.expand_path("../..", __dir__)
-    FILES = %w[worker.cjs virtual_clock.cjs assets.cjs forms.cjs websocket.cjs media.cjs logical_dom.cjs observers.cjs happy_xpath.cjs package.json].freeze
+    FILES = %w[worker.cjs virtual_clock.cjs assets.cjs forms.cjs websocket.cjs media.cjs logical_dom.cjs observers.cjs happy_xpath.cjs package.json package-lock.json].freeze
 
     def self.source
       File.join(ROOT, "runtime")
@@ -44,8 +44,8 @@ module Specdrive
         staging = Dir.mktmpdir("setup-", File.dirname(path))
         begin
           FILES.each { |name| FileUtils.cp(File.join(source, name), staging) }
-          ok = system("npm", "install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", chdir: staging)
-          raise Specdrive::Error, "npm install failed; runtime was not installed" unless ok
+          ok = system("npm", "ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", chdir: staging)
+          raise Specdrive::Error, "npm ci failed; runtime was not installed" unless ok
           File.write(File.join(staging, ".ready"), "ready\n")
           raise Specdrive::Error, "Runtime dependencies incomplete" unless ready?(staging)
           FileUtils.rm_rf(path)
