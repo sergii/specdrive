@@ -3,6 +3,34 @@ const {manifest,assets}=JSON.parse(document.getElementById("payload").textConten
 const $=id=>document.getElementById(id);
 const select=$("variant"),stage=$("stage"),media=$("media"),hotspot=$("hotspot");
 let variant=manifest.variants[0],index=0,generation=0,layout=()=>{};
+const tooltip=$("context-tooltip"), reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+let transition=null;
+function cancelTransition(){if(transition)transition.cancel();transition=null;delete stage.dataset.transitioning}
+function transitionPolicy(guided,hasEvidence,reduced){return guided&&hasEvidence&&!reduced?"fade":"none"}
+function showTransition(node,guided){
+  cancelTransition();
+  if(transitionPolicy(guided,true,reducedMotion.matches)!=="fade"||typeof node.animate!=="function")return;
+  const animation=node.animate([{opacity:.55},{opacity:1}],{duration:240,easing:"ease-out"});
+  transition=animation;stage.dataset.transitioning="true";
+  const done=()=>{if(transition===animation){transition=null;delete stage.dataset.transitioning}};
+  animation.finished.then(done,done);
+}
+reducedMotion.addEventListener("change",e=>{if(e.matches)cancelTransition()});
+function placeTooltip(){
+  tooltip.hidden=true;if(hotspot.hidden)return;
+  const s=stage.getBoundingClientRect(),h=hotspot.getBoundingClientRect();
+  const x=h.left+h.width/2-s.left,y=h.top+h.height/2-s.top;
+  if(x<0||y<0||x>s.width||y>s.height)return;
+  tooltip.style.left="10px";tooltip.style.top="10px";tooltip.hidden=false;
+  const w=tooltip.offsetWidth,t=tooltip.offsetHeight,gap=30,m=10;
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  if(s.width<w+2*m||s.height<t+2*m){tooltip.hidden=true;return}
+  const candidates=[[clamp(x-w/2,m,s.width-w-m),y+gap],[clamp(x-w/2,m,s.width-w-m),y-gap-t],[x+gap,clamp(y-t/2,m,s.height-t-m)],[x-gap-w,clamp(y-t/2,m,s.height-t-m)]];
+  const p=candidates.find(([a,b])=>a>=m&&b>=m&&a+w<=s.width-m+.1&&b+t<=s.height-m+.1);
+  if(!p){tooltip.hidden=true;return}
+  tooltip.style.left=p[0]+"px";tooltip.style.top=p[1]+"px";
+}
+new MutationObserver(placeTooltip).observe(hotspot,{attributes:true,attributeFilter:["hidden"]});
 $("title").textContent=manifest.title;
 for(const v of manifest.variants){const option=document.createElement("option");option.value=v.id;option.textContent=v.application+" · "+v.id;select.append(option)}
 // Parse into an inert template, copy only allowlisted HTML nodes and attributes.
@@ -31,11 +59,13 @@ function safeMarkup(markup){
   for(const child of source.content.childNodes)copy(child,out,0);
   return out.innerHTML;
 }
-function setPoint(x,y){hotspot.style.left=x+"px";hotspot.style.top=y+"px";hotspot.hidden=index===variant.steps.length-1}
-function clearMedia(message){media.replaceChildren();stage.style.height="";stage.style.width="";hotspot.hidden=true;layout=()=>{};const p=document.createElement("p");p.className="note";p.textContent=message;media.append(p)}
-function render(){
+function setPoint(x,y){hotspot.style.left=x+"px";hotspot.style.top=y+"px";hotspot.hidden=index===variant.steps.length-1;placeTooltip()}
+function clearMedia(message){cancelTransition();tooltip.hidden=true;media.replaceChildren();stage.style.height="";stage.style.width="";hotspot.hidden=true;layout=()=>{};const p=document.createElement("p");p.className="note";p.textContent=message;media.append(p)}
+function render(guided=false){
+  cancelTransition();tooltip.hidden=true;
   const token=++generation,step=variant.steps[index];layout=()=>{};hotspot.hidden=true;media.replaceChildren();stage.style.height="";stage.style.width="";
   $("step-title").textContent=step.title;$("description").textContent=step.description;
+  $("tooltip-title").textContent=step.title;$("tooltip-description").textContent=step.description;hotspot.setAttribute("aria-label","Next step: "+step.title);
   $("counter").textContent=(index+1)+" / "+variant.steps.length;$("progress").max=variant.steps.length;$("progress").value=index+1;
   $("back").disabled=index===0;$("next").disabled=index===variant.steps.length-1;
   $("viewport").textContent=variant.viewport.width+" × "+variant.viewport.height+" logical px";
@@ -48,7 +78,7 @@ function render(){
     stage.style.width=asset.width+"px";media.append(img);
     layout=()=>{if(token!==generation||!img.complete||!img.naturalWidth)return;
       if(step.target)setPoint(step.target.x*img.clientWidth,step.target.y*img.clientHeight)};
-    img.onload=layout;img.onerror=()=>{if(token===generation)clearMedia("PNG could not be decoded.")};
+    img.onload=()=>{if(token!==generation)return;layout();showTransition(img,guided)};img.onerror=()=>{if(token===generation)clearMedia("PNG could not be decoded.")};
     img.src="data:image/png;base64,"+asset.data;
   }else{
     $("evidence").textContent="Reconstructed DOM · restricted markup, not original pixels";
@@ -75,16 +105,16 @@ function render(){
         else hotspot.hidden=true;
       };
       frame.contentWindow.addEventListener("scroll",layout);
-      layout();
+      layout();showTransition(frame,guided);
     };
     frame.srcdoc='<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; form-action \'none\'; base-uri \'none\'"><style>body{margin:16px;font:16px/1.5 system-ui;color:#172033}button,input,select{font:inherit;max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px}</style></head><body inert>'+markup+'</body></html>';
     media.append(frame);
     stage.style.height=height*Math.min(1,stage.clientWidth/width)+"px";
   }
 }
-function move(delta){index=Math.max(0,Math.min(variant.steps.length-1,index+delta));$("notice").textContent="";render()}
-$("back").onclick=()=>move(-1);$("next").onclick=()=>move(1);hotspot.onclick=()=>move(1);$("restart").onclick=()=>{index=0;$("notice").textContent="";render()};
+function move(delta,guided=false){index=Math.max(0,Math.min(variant.steps.length-1,index+delta));$("notice").textContent="";render(guided)}
+$("back").onclick=()=>move(-1);$("next").onclick=()=>move(1);hotspot.onclick=()=>move(1,true);$("restart").onclick=()=>{index=0;$("notice").textContent="";render()};
 select.onchange=()=>{const semantic=variant.steps[index].semantic_id;variant=manifest.variants.find(v=>v.id===select.value);const next=variant.steps.findIndex(s=>s.semantic_id===semantic);index=next<0?0:next;$("notice").textContent=next<0?"This variant has a different workflow. Showing its first step.":"";render()};
 document.addEventListener("keydown",e=>{if(e.target.matches("select,input,button"))return;if(e.key==="ArrowRight")move(1);if(e.key==="ArrowLeft")move(-1)});
-new ResizeObserver(()=>layout()).observe(stage);
+new ResizeObserver(()=>{layout();placeTooltip()}).observe(stage);
 render();
