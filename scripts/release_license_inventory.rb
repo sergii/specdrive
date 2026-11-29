@@ -19,10 +19,14 @@ File.write(File.join(out, "gem-inventory.json"), JSON.pretty_generate(
 
 # Preserve actual upstream notice files as audit evidence, not as a legal conclusion.
 def notices(root, out, key)
-  Dir.children(root).sort.filter_map do |name|
-    next unless name.match?(/\A(?:licen[cs]e|copying|notice|copyright)(?:\z|[._ -])/i)
+  # Some packages use MIT-LICENSE or keep notices under a documentation directory.
+  candidates = Dir.glob("**/*", base: root).sort
+  candidates.filter_map do |name|
+    next if name.split("/").any? { |part| %w[node_modules .git].include?(part) }
+    basename = File.basename(name)
+    next unless basename.match?(/(?:\A|[._ -])(?:licen[cs]e|copying|notice|copyright|third[._ -]party)(?:\z|[._ -])/i)
     path = File.join(root, name)
-    next unless File.file?(path)
+    next unless File.file?(path) && !File.symlink?(path)
     target = File.join("notices", key, name)
     FileUtils.mkdir_p(File.dirname(File.join(out, target)))
     FileUtils.cp(path, File.join(out, target))

@@ -14,7 +14,9 @@ The 99ee2c8 specdrive-gem-preview CI ZIP is 88,753 bytes; PR #19 final reviewed 
 
 Ruby Replay retains the existing CSP, nonce, inert snapshot reconstruction, bounded input sizes, attachment name restrictions and no-overwrite output. This is a code review of existing safeguards, not a penetration test or general malicious-input certification. The Node documentation exporter is trusted synthetic evidence only; no production redaction or untrusted publication. Runtime executes trusted application code, not a sandbox. Explicitly inspect all evidence before sharing; screenshots, HTML, video and logs can contain secrets or personal data. No automatic upload in product; CI fixtures are synthetic.
 
-Direct npm versions are pinned but the installed runtime still resolves transitive dependencies without a committed lockfile. Dependency license inventory and advisory review remain open. The package name specdrive was not found by public search; the exact public RubyGems page could not be verified. Availability and account ownership are not established.
+Installed Node runtime now uses a committed npm v3 lockfile, npm ci without fallback, and a lock-inclusive cache identity (#47). #48 updates Happy DOM to 21.0.4 and ws to 8.23.1; frozen npm audit reported zero findings at the reviewed candidate and all six post-merge workflows passed on 933b62e. This is not a security certification. The root development npm graph and Ruby dependency resolution are not frozen by the runtime lock.
+
+Initial license inventory ([run 46221332879](https://github.com/sergii/specdrive/actions/runs/46221332879)) found 101 npm lock entries with declared permissive licenses, 76 installed on Linux x64, and 25 absent optional platform entries. The isolated Ruby runtime closure contained 12 dependencies plus SpecDrive, all with declared licenses. No installed npm license metadata mismatches. Initial root-only filename search missed separate notices in two npm and four Ruby packages; expanded notice discovery and actual license-text/embedded native component review remain open. An inventory is evidence, not compliance approval. The package name specdrive was not found by public search; the exact public RubyGems page could not be verified. Availability and account ownership are not established.
 
 ## Release gates
 
@@ -22,7 +24,8 @@ Direct npm versions are pinned but the installed runtime still resolves transiti
 - [ ] Review same-runner A/B output, package file inventory, size and hashes.
 - [ ] Review final real application outcomes and supported Ruby/runtime matrix.
 - [ ] Confirm public RubyGems name and ownership, release credentials and repository naming.
-- [ ] Complete dependency/advisory/license review and decide reproducibility policy.
+- [x] Freeze the installed Node runtime graph and verify setup, cache reuse and audit on the reviewed candidate.
+- [ ] Review Ruby advisories, actual license texts and notices, platform/native dependencies and redistribution obligations. Recheck final candidate.
 - [ ] Restrict publication to documented trusted developer-preview scope; no production redaction claim.
 - [ ] Maintainer approval to merge, tag and publish separately. Do not automatically publish.
 
@@ -37,7 +40,7 @@ ruby viewer/build.rb ./dist/viewer
 ./dist/viewer/bin/viewer --version
 ```
 
-Use an isolated GEM_HOME for evaluation. To roll back the local preview, remove that isolated installation and Viewer build directory; return to the pinned pre-rebrand commit if needed. Existing v1 evidence and runtime cache are not rewritten. If a public version is eventually published, follow RubyGems release and yank policies; never overwrite a published version. No merge, tag, rename or publish executed.
+Use an isolated GEM_HOME for evaluation. To roll back the local preview, remove that isolated installation and Viewer build directory; return to the pinned pre-rebrand commit if needed. Existing v1 evidence and runtime cache are not rewritten. If a public version is eventually published, follow RubyGems release and yank policies; never overwrite a published version. No public tag or publication authorized by this document.
 
 ## CI policy update
 
