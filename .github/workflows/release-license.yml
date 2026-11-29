@@ -37,6 +37,14 @@ jobs:
           "$GEM_HOME/bin/specdrive" setup
           ruby "$GITHUB_WORKSPACE/scripts/release_license_inventory.rb" "$out/specdrive.gem" "$out"
           { ruby -v; node -v; npm -v; } > "$out/environment.txt"
+          "$GEM_HOME/bin/nokogiri" -v > "$out/nokogiri-native.txt"
+          cat "$out/nokogiri-native.txt"
+          runtime=$(ruby -rspecdrive -e 'puts Specdrive::Runtime.cache_path')
+          binary="$runtime/node_modules/@esbuild/linux-x64/bin/esbuild"
+          test -f "$binary"
+          sha256sum "$binary" > "$out/esbuild-binary.sha256"
+          file "$binary" > "$out/esbuild-binary-type.txt"
+          go version -m "$binary" | tee "$out/esbuild-go-build-info.txt"
       - name: Query RubyGems advisories for installed versions
         run: |
           out="$RUNNER_TEMP/license-evidence"
