@@ -5,9 +5,25 @@ const escape=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 // Escape all ASCII punctuation for Markdown/MDX text, including braces and backticks.
 const prose=value=>String(value).replace(/\s+/g," ").trim().replace(/[!-/:-@\[-`{-~]/g,c=>"&#"+c.charCodeAt(0)+";");
 function occupied(file){try{fs.lstatSync(file);return true}catch(e){if(e.code==="ENOENT")return false;throw e}}
+// Publication is a separate metadata boundary. Unknown extensions belong to local evidence.
+function pick(value,keys){return Object.fromEntries(keys.filter(k=>Object.hasOwn(value,k)).map(k=>[k,value[k]]))}
+function publicationPayload(loaded){
+  const m=loaded.manifest;
+  const manifest={...pick(m,["format","schema_version","guide_id","title"]),variants:m.variants.map(v=>({
+    ...pick(v,["id","application"]),
+    viewport:pick(v.viewport,["width","height"]),
+    source:{...pick(v.source,["producer","run_id","attempt_id","commit"]),...(["captured","reconstruction"].includes(v.source.viewport_basis)?{viewport_basis:v.source.viewport_basis}:{})},
+    steps:v.steps.map(s=>({
+      ...pick(s,["id","semantic_id","title","description","action"]),
+      evidence:s.evidence===null?null:pick(s.evidence,["kind","file","size_bytes","sha256"]),
+      ...(s.target?{target:pick(s.target,s.target.kind==="point"?["kind","x","y"]:["kind","key"])}:{})
+    }))
+  }))};
+  return {manifest,assets:loaded.assets};
+}
 function publishWalkthrough(input,destination,{approved=false}={}){
   if(approved!==true)throw Error("Explicit --reviewed-synthetic approval required");
-  const loaded=loadWalkthrough(input),{manifest}=loaded;
+  const loaded=publicationPayload(loadWalkthrough(input)),{manifest}=loaded;
   destination=path.resolve(destination);
   if(occupied(destination))throw Error("Destination exists");
   const temp=fs.mkdtempSync(path.join(path.dirname(destination),".walkthrough-publish-"));
