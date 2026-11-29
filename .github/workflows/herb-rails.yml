@@ -65,6 +65,7 @@ jobs:
           bundle exec ruby test/support/ui_gherkin_dedup_smoke.rb "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/existing-messages.ndjson herb-rails-results/variants.json herb-rails-results/simulated-expansion-response.json
           "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" dedup herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/existing-messages.ndjson "$GITHUB_SHA" herb-rails-results/dedup.json
           "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" expansion-dedup herb-rails-results/rails-mapping.json herb-rails-results/requirements.json herb-rails-results/variants.json herb-rails-results/simulated-expansion-response.json herb-rails-results/existing-messages.ndjson "$GITHUB_SHA" herb-rails-results/expansion-dedup.json
+          bundle exec ruby test/support/ui_human_review_smoke.rb "$RUNNER_TEMP/herb-coverage-viewer/bin/viewer" herb-rails-results
       - uses: actions/upload-artifact@v4
         if: always()
         with:

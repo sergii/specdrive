@@ -80,11 +80,13 @@ module UIGherkinDedup
       matches = comparable.fetch(draft_steps(draft.fetch("gherkin_draft")),[])
       {"requirement_id"=>draft.fetch("requirement_id"),"source"=>draft.fetch("source"),
         "archive_enabled"=>draft.fetch("archive_enabled"),"gherkin_draft"=>draft.fetch("gherkin_draft"),
+        "reference"=>draft.fetch("reference"),"evidence"=>draft.fetch("evidence"),
         "disposition"=>matches.empty? ? "no_exact_step_match_observed" : "exact_step_match_review",
         "matches"=>matches,"human_review_required"=>true}
     end
     {"format"=>"specdrive.research.gherkin-dedup","version"=>1,"source_revision"=>revision,
       "suite_revision_provenance"=>"caller_declared_not_verified","messages_sha256"=>Digest::SHA256.hexdigest(messages),
+      "source_inputs_sha256"=>Digest::SHA256.hexdigest(JSON.generate([mapping,requirements,variants,response])),
       "policy"=>"Exact compiled step types and text only; context, hooks, tags, execution and semantic equivalence are not established. No automatic suppression.",
       "inventory"=>{"pickles"=>rows.size,"comparable"=>rows.size-excluded.values.sum,"excluded"=>excluded.sort.to_h},
       "results"=>results}
