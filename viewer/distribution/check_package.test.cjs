@@ -1,0 +1,34 @@
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),crypto=require("node:crypto"),{spawnSync}=require("node:child_process");
+const {buildPackage}=require("./build.cjs"),{createFixture}=require("../walkthrough/fixture.cjs");
+test("offline pack and install of Node-only walkthrough consumer",t=>{
+  const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"walkthrough-dist-")));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const pkg=path.join(root,"package"),app=path.join(root,"app"),bundle=path.join(root,"bundle");
+  buildPackage(pkg);createFixture(bundle);fs.mkdirSync(app);
+  fs.writeFileSync(path.join(app,"package.json"),JSON.stringify({name:"isolated-local-test",version:"1.0.0",private:true}));
+  const metadata=JSON.parse(fs.readFileSync(path.join(pkg,"package.json"),"utf8"));
+  assert.equal(metadata.private,true);assert.deepEqual(metadata.dependencies,{});assert.equal(metadata.scripts,undefined);
+  const invoke=(cmd,args,cwd=root)=>spawnSync(cmd,args,{cwd,encoding:"utf8",env:{...process.env,NODE_PATH:"",npm_config_audit:"false",npm_config_fund:"false"}});
+  const pack=invoke("npm",["pack",pkg,"--offline","--ignore-scripts","--json"]);
+  assert.equal(pack.status,0,pack.stderr);
+  const [packed]=JSON.parse(pack.stdout);
+  const actual=packed.files.map(f=>f.path).sort();
+  const manifest=JSON.parse(fs.readFileSync(path.join(pkg,"manifest.json"),"utf8"));
+  assert.deepEqual(actual,[...manifest.files.map(f=>f.file),"manifest.json"].sort());
+  const install=invoke("npm",["install","--offline","--ignore-scripts",path.join(root,packed.filename)],app);
+  assert.equal(install.status,0,install.stderr);
+  const installed=path.join(app,"node_modules",metadata.name);
+  for(const f of manifest.files){const b=fs.readFileSync(path.join(installed,f.file));assert.equal(b.length,f.size_bytes);assert.equal(crypto.createHash("sha256").update(b).digest("hex"),f.sha256)}
+  const bin=path.join(app,"node_modules",".bin","walkthrough-preview");
+  const version=invoke(bin,[],app);assert.notEqual(version.status,0);
+  const v=invoke(bin,["--version"],app);assert.equal(v.status,0,v.stderr);assert.equal(v.stdout.trim(),metadata.version);
+  const output=path.join(root,"index.html"),docs=path.join(root,"docs");
+  const built=invoke(bin,["build",bundle,output],app);assert.equal(built.status,0,built.stderr);
+  assert.notEqual(invoke(bin,["publish",bundle,docs],app).status,0);
+  const published=invoke(bin,["publish","--reviewed-synthetic",bundle,docs],app);assert.equal(published.status,0,published.stderr);
+  assert.deepEqual(fs.readFileSync(output),fs.readFileSync(path.join(docs,"player.html")));
+  assert.notEqual(invoke(bin,["build",bundle,output],app).status,0);
+  fs.appendFileSync(path.join(bundle,"assets/frame.html"),"tamper");
+  const bad=path.join(root,"bad.html");assert.notEqual(invoke(bin,["build",bundle,bad],app).status,0);assert.ok(!fs.existsSync(bad));
+  console.log("Offline local npm tarball:",packed.size,"bytes;",actual.length,"files");
+});
