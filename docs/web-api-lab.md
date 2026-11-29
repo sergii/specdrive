@@ -48,3 +48,20 @@ resize, explicit resize, repeated dimensions and disconnect. The existing
 profiles retain their prior behavior. This is experimental test-controlled
 behavior, not browser ResizeObserver parity. Fizzy has not yet been
 switched to this profile; it still requires a separate diagnostic run.
+
+## EXP-02 application experiment
+
+Core run 46213921740 at d2f0c73 passed 104 tests and 558 assertions
+with no failures/errors/skips. The experiment-only workflow runs the
+same pinned Fizzy revision and four groups (eight original cases),
+using the same browser baseline, helper setup, test digests and
+strict case/assertion-count comparison. It sets only the candidate
+observer profile to logical-visible-manual-resize. The ordinary
+Fizzy workflow defaults to logical-visible and is unchanged.
+No manual resize events are injected into upstream tests. Registration
+does not imply resize delivery or layout parity. A failed candidate
+remains a failed job. Raw results identify the selected profile.
+
+The isolated workflow runs only on the experimental PR branch and
+relevant changes. It does not require ci:full or run release benchmarks.
+Results are pending. No engine or CSA PR merge.
