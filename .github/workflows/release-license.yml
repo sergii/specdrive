@@ -44,7 +44,13 @@ jobs:
           test -f "$binary"
           sha256sum "$binary" > "$out/esbuild-binary.sha256"
           file "$binary" > "$out/esbuild-binary-type.txt"
-          go version -m "$binary" | tee "$out/esbuild-go-build-info.txt"
+          if ! go version -m "$binary" > "$out/esbuild-go-build-info.txt" 2>&1; then
+            test "$(node -p "require('$runtime/node_modules/esbuild/package.json').version")" = 0.28.2
+            grep -q 'not a Go executable' "$out/esbuild-go-build-info.txt"
+            printf '%s  %s\n' e1698a3d5c6c0798fee4fd3b5cc816651f460c63d390a7a26ea4beb0b1884100 "$binary" | sha256sum -c -
+            printf '%s\n' 'Official binary: Go metadata unreadable; direct scan unavailable (not zero findings).' > "$out/esbuild-scan-unavailable.txt"
+          fi
+          cat "$out/esbuild-go-build-info.txt"
       - name: Scan installed esbuild binary using Go vulnerability database
         run: |
           set -euo pipefail
@@ -52,6 +58,10 @@ jobs:
           export GEM_HOME="$RUNNER_TEMP/license-gems" GEM_PATH="$RUNNER_TEMP/license-gems"
           export SPECDRIVE_RUNTIME_HOME="$RUNNER_TEMP/license-runtime"
           runtime=$(ruby -rspecdrive -e 'puts Specdrive::Runtime.cache_path')
+          if test -f "$out/esbuild-scan-unavailable.txt"; then
+            cat "$out/esbuild-scan-unavailable.txt"
+            exit 0
+          fi
           export GOBIN="$RUNNER_TEMP/native-audit-tools"
           go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
           "$GOBIN/govulncheck" -mode binary -json "$runtime/node_modules/@esbuild/linux-x64/bin/esbuild" > "$out/esbuild-go-advisories.json"
