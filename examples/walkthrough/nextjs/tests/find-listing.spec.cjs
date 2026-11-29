@@ -1,5 +1,6 @@
 const {test,expect}=require("@playwright/test");
 const path=require("node:path");
+const {captureMasked}=require("./capture_masked.cjs");
 const {writeWalkthrough}=require("../../../../adapters/protocol/write_walkthrough.cjs");
 test("find a listing and produce independent evidence",async({page})=>{
   const screenshots=[],snapshots=[],viewport=page.viewportSize();
@@ -9,14 +10,14 @@ test("find a listing and produce independent evidence",async({page})=>{
     if(target&&!box)throw Error("Missing target geometry");
     const point=box?{kind:"point",x:(box.x+box.width/2)/viewport.width,y:(box.y+box.height/2)/viewport.height}:undefined;
     const common={id:String(screenshots.length+1),semantic_id,title,description,action};
-    screenshots.push({...common,kind:"screenshot",bytes:await page.screenshot({animations:"disabled"}),...(point?{target:point}:{})});
+    screenshots.push({...common,kind:"screenshot",bytes:await captureMasked(page,{requiredMasks:[page.locator("[data-walkthrough-private]")]}),capture_privacy:{policy:"required-mask-v1"},...(point?{target:point}:{})});
     const marker=target?await target.elementHandle():null;
     const markup=await page.evaluate(marked=>{
       // Explicit synthetic reference scope, copy only inert structural elements.
       const allowed=new Set(["main","h1","p","label","input","button","section","article"]);
       function copy(node){
         if(node.nodeType===3)return document.createTextNode(node.textContent);
-        if(node.nodeType!==1||!allowed.has(node.localName))return null;
+        if(node.nodeType!==1||!allowed.has(node.localName)||node.hasAttribute("data-walkthrough-private"))return null;
         const e=document.createElement(node.localName);
         if(node===marked)e.setAttribute("data-walkthrough-key","target");
         if(node.localName==="input"){e.type="search";e.setAttribute("value",node.value)}
