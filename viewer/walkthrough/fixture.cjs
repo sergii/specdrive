@@ -17,7 +17,7 @@ function createFixture(root){
   const dom=asset("dom_snapshot","frame.html",Buffer.from('<h1>Find an item</h1><input type="search" value="carrier" data-walkthrough-key="search"><script>parent.__executed=true</script><img src="https://example.invalid/track"><button onclick="parent.__executed=true">Search</button>'));
   const step=(id,semantic_id,evidence,target)=>({id,semantic_id,title:semantic_id,description:"Synthetic instruction",evidence,...(target?{target}:{})});
   const manifest={format:"domstride.walkthrough",schema_version:1,guide_id:"fixture",title:"Synthetic guide </script><script>window.__executed=true</script>",variants:[
-    {id:"desktop",application:"desktop",viewport:{width:1024,height:720},source:{producer:"fixture",run_id:"desktop-run"},steps:[step("1","search",screenshot,{kind:"point",x:.5,y:.5}),step("2","done",null)]},
+    {id:"desktop",application:"desktop",viewport:{width:1024,height:720},source:{producer:"fixture",run_id:"desktop-run"},steps:[step("1","search",screenshot,{kind:"point",x:.5,y:.5}),step("2","done",screenshot)]},
     {id:"mobile",application:"mobile",viewport:{width:390,height:844},source:{producer:"fixture",run_id:"mobile-run"},steps:[step("1","menu",null),step("2","search",dom,{kind:"marker",key:"search"}),step("3","done",null)]}
   ]};
   fs.writeFileSync(path.join(root,"walkthrough.json"),JSON.stringify(manifest));return manifest;
