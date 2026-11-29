@@ -116,3 +116,37 @@ workflow or upstream test changes. Actual application parity remains
 unverified. The proxy model remains experimental: observable added
 nodes, retained record references until document disposal, incomplete
 FACE lifecycle and validation UI. No production readiness claim.
+
+## EXP-03.1 observed results
+
+Core run 46215391578: 106 tests, 562 assertions, zero failures/errors/skips.
+Web API lab 46215392025 passed; XPath and Studio passed.
+Fizzy run 46215391828: all eight Chrome cases passed, candidate still
+1/8. Navigation and lightbox now report element.scrollTo missing,
+rather than the earlier ElementInternals methods. Create card still
+reports ambiguous Add a card. This is blocker isolation, not full FACE
+or app compatibility.
+
+## EXP-03.2 logical element scroll experiment
+
+The pinned Fizzy controller app/javascript/controllers/scroll_to_controller.js
+uses target offsetTop/Left/Width/Height and container offsetWidth/Height
+to calculate an instant scrollTo on connect. The new experimental
+dom_profile "logical-element-scroll" retains all existing logical
+behaviors and adds per-element, document-scoped requested offsets,
+scroll/scrollTo/scrollBy and direct offset assignment. Scroll events
+are non-bubbling and coalesced per element; no event for an unchanged
+offset. Detached targets do not scroll; root element scrolling, RTL,
+non-horizontal writing modes and smooth behavior are explicitly
+unsupported. No upper bounds, no physical layout, no geometry changes
+and no automatic intersections or resize notifications. This is a
+logical test model, not browser scroll parity. CSS scroll-behavior
+animation and physical centering are not verified. Actual Fizzy offsets
+may be zero because jsdom lacks layout. Original assertions remain
+unchanged; no scroll-dependent behavior is certified.
+
+The isolated experiment activates this profile on top of the previous
+observer and FACE profiles. Ordinary Fizzy retains the logical default,
+and Session defaults remain unchanged. The worker regression exercises
+separate state, events, relative/absolute offsets and document replacement.
+Results pending; no merge.

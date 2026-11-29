@@ -136,9 +136,9 @@ function nodeAction(message) {
       }
       if (!["INPUT", "TEXTAREA"].includes(node.tagName) || ["checkbox", "radio", "file", "button", "submit"].includes(node.type)) throw new Error("UNSUPPORTED_SET");
       if (node.disabled || node.readOnly) throw new Error("Element is disabled or readonly");
-      if (pageState?.domProfile === "logical") node.focus();
+      if (["logical", "logical-element-scroll"].includes(pageState?.domProfile)) node.focus();
       node.value = String(message.value);
-      if (pageState?.domProfile === "logical" && typeof node.selectionStart === "number") node.setSelectionRange(node.value.length, node.value.length);
+      if (["logical", "logical-element-scroll"].includes(pageState?.domProfile) && typeof node.selectionStart === "number") node.setSelectionRange(node.value.length, node.value.length);
       node.dispatchEvent(new window.Event("input", { bubbles: true }));
       node.dispatchEvent(new window.Event("change", { bubbles: true }));
       return true;
@@ -258,7 +258,7 @@ function prepareWindow(win, bridge, state) {
   installErrorCapture(win);
   installConfirm(win);
   if (state.mediaProfile === "static-desktop") installStaticMedia(win);
-  if (state.domProfile === "logical") installLogicalDOM(win, state);
+  if (["logical", "logical-element-scroll"].includes(state.domProfile)) installLogicalDOM(win, state);
   if (bridge) {
     installBridge(win, state);
     if (engine === "jsdom" || engine === "jsdom31") installOriginScroll(win);

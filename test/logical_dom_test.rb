@@ -78,4 +78,39 @@ class LogicalDOMTest < Minitest::Test
   def test_invalid_profile
     assert_raises(ArgumentError) { Domstride::Session.new(dom_profile: "unknown") }
   end
+  def test_element_scroll_state_is_explicit_and_per_element
+    skip "Logical DOM profile requires Node/jsdom" if ENV["DOMSTRIDE_RUNTIME"] == "bun" || ENV["DOMSTRIDE_ENGINE"] == "happy-dom"
+    Domstride::Session.open(dom_profile: "logical-element-scroll") do |page|
+      page.mount_html(<<~HTML)
+        <div id="first"><span>First</span></div><div id="second">Second</div><output id="events">Pending</output>
+        <script>
+          const first = document.getElementById("first"), second = document.getElementById("second");
+          first.addEventListener("scroll", event => {
+            document.getElementById("events").textContent = [first.scrollLeft,first.scrollTop,event.bubbles,event.cancelable].join(":");
+          });
+        </script>
+      HTML
+      page.execute_script(<<~JS)
+        first.scrollTo({left:10,top:120,behavior:"instant"});
+        first.scrollBy({left:-20,top:30});
+        second.scrollTop = 7;
+        first.scrollLeft = 4;
+      JS
+      assert_equal [4,150,0,7,0,0], page.evaluate_script("[first.scrollLeft,first.scrollTop,second.scrollLeft,second.scrollTop,scrollX,scrollY]")
+      assert page.wait_for_text("#events", "4:150:false:false")
+      page.execute_script('first.scrollTo({top:0}); first.scrollBy(2,3)')
+      assert_equal [6,3], page.evaluate_script("[first.scrollLeft,first.scrollTop]")
+      assert_equal 0, page.evaluate_script("document.createElement('div').scrollTop")
+      assert_match(/UNSUPPORTED_SMOOTH_SCROLL/, assert_raises(Domstride::JavaScriptError) {
+        page.execute_script('first.scrollTo({top:100,behavior:"smooth"})')
+      }.message)
+      page.execute_script('second.style.direction = "rtl"')
+      assert_match(/UNSUPPORTED_ELEMENT_SCROLL_DIRECTION/, assert_raises(Domstride::JavaScriptError) {
+        page.execute_script('second.scrollLeft = 10')
+      }.message)
+      page.mount_html('<div id="first">New</div>')
+      assert_equal 0, page.evaluate_script("document.getElementById('first').scrollTop")
+    end
+  end
+
 end

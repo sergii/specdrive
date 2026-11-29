@@ -6,6 +6,7 @@ on:
       - '.github/workflows/fizzy-observer-experiment.yml'
       - 'examples/real_apps/fizzy_functional.rb'
       - 'runtime/observers.cjs'
+      - 'runtime/logical_dom.cjs'
       - 'runtime/element_internals.cjs'
       - 'runtime/worker.cjs'
       - 'lib/domstride/configuration.rb'
@@ -38,6 +39,7 @@ jobs:
       DOMSTRIDE_PERFORMANCE_PROFILE: compatible
       FIZZY_EXPERIMENT_OBSERVER_PROFILE: logical-visible-manual-resize
       FIZZY_EXPERIMENT_FORM_PROFILE: face-proxy
+      FIZZY_EXPERIMENT_DOM_PROFILE: logical-element-scroll
     steps:
       - uses: actions/checkout@v5
         with:

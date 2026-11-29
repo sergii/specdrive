@@ -42,7 +42,7 @@ module Specdrive
         raise ArgumentError, "FACE proxy profile requires Node/jsdom"
       end
       @dom_profile = settings[:dom_profile]
-      raise ArgumentError, "Unknown DOM profile" unless %w[off logical].include?(@dom_profile)
+      raise ArgumentError, "Unknown DOM profile" unless %w[off logical logical-element-scroll].include?(@dom_profile)
       if @dom_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
         raise ArgumentError, "Logical DOM profile requires Node/jsdom"
       end
