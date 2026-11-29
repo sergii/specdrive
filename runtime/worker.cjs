@@ -119,7 +119,7 @@ function nodeAction(message) {
     case "disabled": return node.matches(":disabled");
     case "checked": return Boolean(node.checked);
     case "selected": return Boolean(node.selected);
-    case "click": node.click(); return true;
+    case "click": return forms.activate(node, pageState?.interactionProfile === "focus-aware");
     case "select_option": return forms.selectOption(window, node, true);
     case "unselect_option": return forms.selectOption(window, node, false);
     case "send_keys": return forms.sendKeys(window, node, message.keys);
@@ -131,10 +131,10 @@ function nodeAction(message) {
         if (typeof message.value !== "boolean" || (node.type === "radio" && !message.value)) throw new Error("UNSUPPORTED_SET");
         if (node.matches(":disabled")) throw new Error("Element is disabled");
         // Preserve native activation events and radio-group behavior.
-        if (node.checked !== message.value) node.click();
+        if (node.checked !== message.value) forms.activate(node, pageState?.interactionProfile === "focus-aware");
         return true;
       }
-      if (pageState?.formProfile === "face-proxy" && forms.clickNonEditableFormHost(window, node, message.value)) return true;
+      if (pageState?.formProfile === "face-proxy" && forms.clickNonEditableFormHost(window, node, message.value, pageState?.interactionProfile === "focus-aware")) return true;
       if (!["INPUT", "TEXTAREA"].includes(node.tagName) || ["checkbox", "radio", "file", "button", "submit"].includes(node.type)) throw new Error("UNSUPPORTED_SET");
       if (node.disabled || node.readOnly) throw new Error("Element is disabled or readonly");
       if (["logical", "logical-element-scroll"].includes(pageState?.domProfile)) node.focus();
@@ -410,7 +410,7 @@ function action(message) {
     case "node_action": return nodeAction(message);
     case "current_url": return window.location.href;
     case "html": return window.document.documentElement.outerHTML;
-    case "click": element(message.selector).click(); return true;
+    case "click": return forms.activate(element(message.selector), pageState?.interactionProfile === "focus-aware");
     case "fill": {
       const node = element(message.selector);
       node.value = message.value;
@@ -584,7 +584,7 @@ async function execute(message) {
     }
     mark("mount.close_previous");
     handles.clear(); identities = new WeakMap();
-    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, fetches: 0, activity: 0 };
+    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, fetches: 0, activity: 0 };
     window = createWindow(prepared.html, message.url || "https://example.test/", message.bridge, prepared.compiled, pageState);
     mark("mount.create_window");
     if (moduleCode) {

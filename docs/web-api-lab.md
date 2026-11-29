@@ -271,3 +271,32 @@ payloads. Artifacts contain per-phase JSONL and existing logs.
 Diagnostic observations may perturb timing and are not benchmarks;
 no sleeps, additional submission or persistence mutations.
 No runtime changes; existing strict assertion gate remains authoritative.
+
+## EXP-04.3 evidence and EXP-04.4 focus-aware interaction
+
+Run 46219564914: Chrome and candidate serialize the expected title and
+description before publish, and both persist the published card with
+correct content by teardown. Chrome focuses a DIV after editor set;
+candidate retains TEXTAREA. Chrome completes an autosave PATCH before
+publish and another immediately after; candidate completes only the
+publish at 7509.68ms and a later autosave at 8190.33ms. Candidate's
+expected heading is absent. These are request completion timestamps,
+not request initiation or transaction ordering. Controller parameter
+match booleans were false even on the passing reference despite
+correct persistence; they are not reliable evidence of payload
+content (filtered parameters). Focus and timing differences are
+observed, not yet proven sufficient to explain rendering failure.
+
+EXP-04.4 adds opt-in interaction_profile "focus-aware" (default off),
+restricted to Node/jsdom. Driver click on an explicit focusable
+control (or its ancestor) uses native focus before DOM activation,
+so blur/focusout precede click. Disabled/inert controls are not
+activated in this profile. FACE host set can focus a unique explicit
+editable descendant before the existing click-only host behavior.
+No typing, pointer events, hit testing, synthetic trusted events or
+automatic waiting for autosave requests. No app-level click patch.
+Focus is logical and may differ from browser hit target or canceled
+mousedown behavior. Regression tests cover native focus ordering,
+disabled controls, unchanged programmatic click and explicit
+editor value/FormData. All four original test groups rerun with
+diagnostics still enabled. CI pending; no upstream changes or merge.

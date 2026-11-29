@@ -77,4 +77,70 @@ class ElementInternalsProfileTest < Minitest::Test
     page&.driver&.quit
   end
 
+  def test_focus_aware_activation_blurs_dirty_input_before_click
+    skip "Focus profile requires Node/jsdom" if ENV["DOMSTRIDE_RUNTIME"] == "bun" || ENV["DOMSTRIDE_ENGINE"] == "happy-dom"
+    Specdrive::Session.open(interaction_profile: "focus-aware") do |page|
+      page.mount_html(<<~HTML)
+        <input id="title"><button id="publish">Publish</button><button id="disabled" disabled>Disabled</button><output id="events"></output>
+        <script>
+          window.events = [];
+          const input = document.querySelector("#title"), button = document.querySelector("#publish");
+          for (const name of ["blur","focusout"]) input.addEventListener(name, () => events.push(name));
+          for (const name of ["focus","focusin","click"]) button.addEventListener(name, () => events.push(name));
+          input.focus();
+        </script>
+      HTML
+      page.execute_script("document.querySelector('#publish').click()")
+      assert_equal ["click"], page.evaluate_script("events")
+      assert_equal "title", page.evaluate_script("document.activeElement.id")
+      page.execute_script("events.length = 0")
+      page.click("#disabled")
+      assert_equal [], page.evaluate_script("events")
+      assert_equal "title", page.evaluate_script("document.activeElement.id")
+      page.click("#publish")
+      assert_equal ["blur","focusout","focus","focusin","click"], page.evaluate_script("events")
+      assert_equal "publish", page.evaluate_script("document.activeElement.id")
+    end
+  end
+
+  def test_focus_aware_face_host_transfers_focus_without_inventing_text
+    skip "Focus profile requires Node/jsdom" if ENV["DOMSTRIDE_RUNTIME"] == "bun" || ENV["DOMSTRIDE_ENGINE"] == "happy-dom"
+    html = <<~HTML
+      <!doctype html><form><textarea id="title"></textarea><custom-editor id="editor" name="editor"></custom-editor></form>
+      <button id="publish">Publish</button>
+      <script>
+        window.events = [];
+        customElements.define("custom-editor", class extends HTMLElement {
+          static formAssociated = true;
+          constructor() { super(); this.internals = this.attachInternals(); }
+          connectedCallback() {
+            this.innerHTML = '<div id="content" contenteditable="true" tabindex="0">Original</div>';
+            this.value = "Original";
+          }
+          get value() { return this.querySelector("div").textContent; }
+          set value(value) { this.querySelector("div").textContent = value; this.internals.setFormValue(value); }
+        });
+        document.querySelector("#title").addEventListener("focusout", () => events.push("title autosave"));
+        document.querySelector("#editor").addEventListener("focusout", () => events.push("editor autosave"));
+        document.querySelector("#publish").addEventListener("click", () => events.push("publish"));
+      </script>
+    HTML
+    Capybara.register_driver(:focus_face_contract) do |app|
+      Domstride::CapybaraAdapter::Driver.new(app, form_profile: "face-proxy", dom_profile: "logical", interaction_profile: "focus-aware")
+    end
+    page = Capybara::Session.new(:focus_face_contract, ->(_) { [200, {"content-type" => "text/html"}, [html]] })
+    page.visit("/")
+    page.find("#title").set("Title")
+    editor = page.find("#editor")
+    editor.set("Not typed")
+    assert_equal "content", page.evaluate_script("document.activeElement.id")
+    assert_equal "Original", page.evaluate_script("document.querySelector('#editor').value")
+    page.execute_script("arguments[0].value = 'Description'", editor)
+    page.find("#publish").click
+    assert_equal ["title autosave","editor autosave","publish"], page.evaluate_script("events")
+    assert_equal "Description", page.evaluate_script("new FormData(document.querySelector('form')).get('editor')")
+  ensure
+    page&.driver&.quit
+  end
+
 end

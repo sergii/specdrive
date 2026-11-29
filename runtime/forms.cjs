@@ -154,10 +154,26 @@ async function nodeFormData(win, form) {
   return output;
 }
 
+// Logical user activation only. Do not patch HTMLElement.click or fabricate
+// pointer coordinates, hit testing, or trusted browser events.
+function focusForActivation(node) {
+  if (!node.isConnected || node.matches(":disabled") || node.closest("[inert]")) return false;
+  const target = node.closest("button, input, textarea, select, a[href], [tabindex], [contenteditable=true], [contenteditable=''], [contenteditable=plaintext-only]");
+  if (target && !target.matches(":disabled, input[type=hidden]") && typeof target.focus === "function") {
+    if (target.closest("[hidden]")) return false;
+    target.focus();
+  }
+  return true;
+}
+function activate(node, focusAware = false) {
+  if (!focusAware || focusForActivation(node)) node.click();
+  return true;
+}
+
 // Capybara Selenium 3.40 clicks non-editable hosts before its contenteditable
 // check, and types only when the target itself is editable. Keep this narrow
 // compatibility path distinct from text editing or invoking a custom setter.
-function clickNonEditableFormHost(win, node, value) {
+function clickNonEditableFormHost(win, node, value, focusAware = false) {
   if (typeof value !== "string" || !node.isConnected) return false;
   const ctor = win.customElements.get(node.localName);
   if (!ctor || !(node instanceof ctor) || ctor.formAssociated !== true) return false;
@@ -175,9 +191,15 @@ function clickNonEditableFormHost(win, node, value) {
     if (attr === "false") break;
     if (["", "true", "plaintext-only"].includes(attr)) return false;
   }
-  if (!node.querySelector('[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]')) return false;
+  const editable = Array.from(node.querySelectorAll('[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]'));
+  if (!editable.length) return false;
+  if (focusAware) {
+    // Only a unique explicit editable root is supported. No guessing a hit target.
+    if (editable.length !== 1 || editable[0].closest("[inert], [hidden]") || !focusForActivation(editable[0])) return false;
+    if (win.document.activeElement !== editable[0]) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
+  }
   node.click();
   return true;
 }
 
-module.exports = { clickNonEditableFormHost, selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, MAX_UPLOAD };
+module.exports = { activate, clickNonEditableFormHost, selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, MAX_UPLOAD };
