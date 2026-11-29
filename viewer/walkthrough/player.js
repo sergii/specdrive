@@ -73,7 +73,7 @@ function render(guided=false){
   if(!step.evidence){$("evidence").textContent="No evidence supplied";clearMedia("This step has instructions only.");return}
   const asset=assets[step.evidence.file];
   if(asset.kind==="screenshot"){
-    $("evidence").textContent="Captured PNG · integrity checked";
+    $("evidence").textContent=step.capture_privacy?.policy==="required-mask-v1"?"Masked capture PNG · declared policy, integrity checked":"Captured PNG · integrity checked";
     const img=document.createElement("img");img.alt=step.title;
     stage.style.width=asset.width+"px";media.append(img);
     layout=()=>{if(token!==generation||!img.complete||!img.naturalWidth)return;
