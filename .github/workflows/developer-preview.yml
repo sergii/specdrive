@@ -82,10 +82,12 @@ jobs:
           cp "$head/Gemfile.lock" "$head/package-lock.json" "$out/"
       - name: Same-runner alternating Capybara benchmark
         if: github.event_name == 'pull_request' || inputs.base_sha != ''
+        env:
+          AUDIT_HEAD_REF: ${{ github.head_ref }}
         run: |
           out="$RUNNER_TEMP/preview-audit"
           engines=(jsdom jsdom31)
-          if [[ "${{ github.head_ref }}" == "feature/semantic-target-identity" ]]; then
+          if [[ "$AUDIT_HEAD_REF" == "feature/semantic-target-identity" ]]; then
             engines+=(happy-dom)
           fi
           for engine in "${engines[@]}"; do
