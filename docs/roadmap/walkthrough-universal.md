@@ -24,7 +24,7 @@ Status labels: verified = observed scoped evidence; existing = implementation av
 | ID | Status | Scope / acceptance |
 |---|---|---|
 | A0 | Existing | Existing artifact protocol v1, compatibility inventory, independent Node writer and Playwright reporter |
-| A1 | Metadata contract verified (experimental); media validation and producer interoperability pending | Walkthrough contract: semantic step identity, application viewport/variant, target anchors/geometry, variant-specific actions and media, provenance, timing/derivation, optional missing evidence; additive compatibility |
+| A1 | Experimental metadata, bounded asset integrity and Ruby/Node interoperability verified | Walkthrough contract: semantic step identity, application viewport/variant, target anchors/geometry, variant-specific actions and media, provenance, timing/derivation, optional missing evidence; additive compatibility |
 | A2 | Ruby/Minitest reference verified; other frameworks deferred | Ruby walkthrough producer with Capybara/Minitest, RSpec, Cucumber and Turnip; reuse existing evidence infrastructure |
 | A3 | Next.js/Playwright reference verified | Next.js reference + Playwright producer; same independent player, no Ruby runner |
 | A4 | Shared Ruby/Node compatibility and both real references verified | Cross-language fixtures, validation and identical consumer semantics; negative and unknown-field cases |
@@ -46,7 +46,7 @@ Status labels: verified = observed scoped evidence; existing = implementation av
 
 ## Sequencing and decisions
 
-W1-W5 in Pet Store first; A1-A2 evolve alongside the player before W6/W7. A3-A4 prove independent producers before distribution decisions W9/A6. E1-E7 are independent from Viewer success and follow existing engine readiness priorities; no need to universalize execution before supporting other test producers. W8 publication is gated on safe data and provenance. No five SDKs, Rust/WASM rewrite, TypeScript rewrite, new SaaS, final brand or repo split now. Prefer additive modules and reuse existing contracts. Do not create duplicate engine tasks.
+W1-W5 in Pet Store first; A1 evolves alongside W6, followed by A2 and W7. A3-A4 prove independent producers before distribution decisions W9/A6. E1-E7 are independent from Viewer success and follow existing engine readiness priorities; no need to universalize execution before supporting other test producers. W8 publication is gated on safe data and provenance. No five SDKs, Rust/WASM rewrite, TypeScript rewrite, new SaaS, final brand or repo split now. Prefer additive modules and reuse existing contracts. Do not create duplicate engine tasks.
 
 Previous mapping: P0-P5 map W0-W5; P6 maps A1/W6; P7 maps W7; P8 maps A3-A4; P9 maps W9/E7 and future product decisions. Seven-point plan: finish Pet Store = W0-W5; universal player = W6-W7; Next.js reference = A3; cross-language artifact protocol = A1-A4/A6; core extraction = E1-E3; HTTP = E4-E5; independent packaging = W9/A6/E7.
 
