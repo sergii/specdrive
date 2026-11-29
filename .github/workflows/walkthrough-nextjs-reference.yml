@@ -42,3 +42,11 @@ jobs:
           path: ${{ runner.temp }}/nextjs-walkthrough/
           if-no-files-found: error
           retention-days: 14
+      - name: Export reviewed synthetic reference documentation
+        run: node viewer/walkthrough/publish.cjs --reviewed-synthetic "$RUNNER_TEMP/nextjs-walkthrough/bundle" "$RUNNER_TEMP/nextjs-docs"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: nextjs-reference-documentation
+          path: ${{ runner.temp }}/nextjs-docs/
+          if-no-files-found: error
+          retention-days: 14
