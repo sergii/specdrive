@@ -15,7 +15,7 @@ Status labels: verified = observed scoped evidence; existing = implementation av
 | W4 | Verified (scoped; polish deferred) | W4.1 preview presets; W4.2 independent viewer/application viewports and four host/variant combinations; orientation, keyboard and accessibility review; theme experiments as separate opt-in |
 | W5 | Paired capture/build and size verified; further comparison deferred | Same-state visual comparison, size, capture/build/playback overhead and speed across DOM, screenshot and optional video; raw samples and limitations |
 | W6 | Foundation and shared tooltip/fade verified (scoped) | Universal standalone player and embed contract, independent desktop/mobile application variant selector, no Ruby runtime to view; consolidate shared UI, candidate Web Component |
-| W7 | Planned | Integrate with existing independent Viewer without changing report/replay semantics or forcing runner dependencies |
+| W7 | Independent package CLI verified | Integrate with existing independent Viewer without changing report/replay semantics or forcing runner dependencies |
 | W8 | Planned | Publish static HTML, Markdown/MDX and iframe embeds with one guide and desktop/mobile application toggle independent of reader device; privacy review, synthetic fixtures, provenance and freshness |
 | W9 | Planned | Evaluate independent npm/static distribution, versioning and repository/package boundaries, no automatic publication |
 
@@ -25,8 +25,8 @@ Status labels: verified = observed scoped evidence; existing = implementation av
 |---|---|---|
 | A0 | Existing | Existing artifact protocol v1, compatibility inventory, independent Node writer and Playwright reporter |
 | A1 | Metadata contract verified (experimental); media validation and producer interoperability pending | Walkthrough contract: semantic step identity, application viewport/variant, target anchors/geometry, variant-specific actions and media, provenance, timing/derivation, optional missing evidence; additive compatibility |
-| A2 | Ruby writer and real reference CI implemented; verification pending | Ruby walkthrough producer with Capybara/Minitest, RSpec, Cucumber and Turnip; reuse existing evidence infrastructure |
-| A3 | Planned | Next.js reference + Playwright producer; same independent player, no Ruby runner |
+| A2 | Ruby/Minitest reference verified; other frameworks deferred | Ruby walkthrough producer with Capybara/Minitest, RSpec, Cucumber and Turnip; reuse existing evidence infrastructure |
+| A3 | Next.js reference implemented; CI pending | Next.js reference + Playwright producer; same independent player, no Ruby runner |
 | A4 | Planned | Cross-language fixtures, validation and identical consumer semantics; negative and unknown-field cases |
 | A5 | Planned | Additional producers (Python/PHP/Rust/mobile) when justified |
 | A6 | Planned | Versioned schema, validators, fixtures and independent compatibility distribution |
@@ -83,3 +83,5 @@ Previous mapping: P0-P5 map W0-W5; P6 maps A1/W6; P7 maps W7; P8 maps A3-A4; P9 
 - 2026-11-29: W6.1 first CI at 51ac2dd passed 19 metadata + 6 asset/builder tests and three other relevant workflows, but Chromium automation used eval forbidden by the player's CSP. Polling via page.evaluate fixed the test without relaxing CSP. [CI](https://github.com/sergii/specdrive/actions/runs/46285684628) passed at b6fbfc7, verifying offline PNG/DOM playback, semantic variants, missing evidence, narrow host and no external requests. W6.2 adds common contextual tooltips and guided 240 ms fade with direct navigation/reduced-motion bypass; browser checks sample actual opacity. CI pending; original CSS and advanced effects deferred. No merge/release.
 
 - 2026-11-29: [W6.2 CI](https://github.com/sergii/specdrive/actions/runs/46285807617) passed; shared tooltip/fade, reduced motion and offline playback verified. [A2 PR #55](https://github.com/sergii/specdrive/pull/55) introduces a standard-library Ruby bundle writer, a reference-specific converter and two-job end-to-end CI using pinned public Pet Store commit 963d09d. CI runs the original scenario, converts completed screenshot or sanitized DOM evidence, validates assets, builds independent HTML and verifies four checkpoints in Chromium. Source capture vs reconstruction viewport is explicit. No generic framework adapter, CSS fidelity or production publishing claim; CI pending. Next W7 integration after A2 reference acceptance. No merge/release.
+
+- 2026-11-29: A2 [Ruby reference CI](https://github.com/sergii/specdrive/actions/runs/46286522649) passed both renderer jobs; ZIP sizes 359454 and 10774 bytes. W7 [isolated package CI](https://github.com/sergii/specdrive/actions/runs/46297150537) passed; experimental walkthrough CLI available in the preview package (PR #56). A3 [PR #57](https://github.com/sergii/specdrive/pull/57) implements independent Node writer, Next.js client reference, actual Playwright test and paired PNG/DOM artifact variants with shared semantic steps; CI pending. Direct dependency pins only, lockfile pending. No merge or release.
