@@ -12,11 +12,11 @@ Status labels: verified = observed scoped evidence; existing = implementation av
 | W1 | Verified | Contextual floating tooltip, configurable hotspot style, viewport-aware placement, both renderers; test navigation, bounds and reduced motion |
 | W2 | Verified (scoped) | Guided cursor, typing, click and scroll animations; recorded or clearly derived, preserve exact state and skip/restart behavior |
 | W3 | Verified (scoped) | Smooth transitions, DOM state changes, zoom/pan; full snapshots first, incremental diff only if beneficial |
-| W4 | Preview presets implemented, verification pending | Desktop/tablet/mobile, orientation and responsive layout, keyboard and accessibility review; theme experiments as separate opt-in |
+| W4 | Preview presets implemented, verification pending | W4.1 preview presets; W4.2 independent viewer/application viewports and four host/variant combinations; orientation, keyboard and accessibility review; theme experiments as separate opt-in |
 | W5 | Planned | Same-state visual comparison, size, capture/build/playback overhead and speed across DOM, screenshot and optional video; raw samples and limitations |
-| W6 | Planned | Universal standalone player and embed contract, no Ruby runtime to view; consolidate shared UI, candidate Web Component |
+| W6 | Planned | Universal standalone player and embed contract, independent desktop/mobile application variant selector, no Ruby runtime to view; consolidate shared UI, candidate Web Component |
 | W7 | Planned | Integrate with existing independent Viewer without changing report/replay semantics or forcing runner dependencies |
-| W8 | Planned | Publish static HTML, Markdown/MDX and iframe embeds; privacy review, synthetic fixtures, provenance and freshness |
+| W8 | Planned | Publish static HTML, Markdown/MDX and iframe embeds with one guide and desktop/mobile application toggle independent of reader device; privacy review, synthetic fixtures, provenance and freshness |
 | W9 | Planned | Evaluate independent npm/static distribution, versioning and repository/package boundaries, no automatic publication |
 
 ## A - Artifact protocol
@@ -24,7 +24,7 @@ Status labels: verified = observed scoped evidence; existing = implementation av
 | ID | Status | Scope / acceptance |
 |---|---|---|
 | A0 | Existing | Existing artifact protocol v1, compatibility inventory, independent Node writer and Playwright reporter |
-| A1 | Planned | Walkthrough contract: step identity, target anchors/geometry, media references, provenance, timing/derivation, optional missing evidence; additive compatibility |
+| A1 | Planned | Walkthrough contract: semantic step identity, application viewport/variant, target anchors/geometry, variant-specific actions and media, provenance, timing/derivation, optional missing evidence; additive compatibility |
 | A2 | Planned | Ruby walkthrough producer with Capybara/Minitest, RSpec, Cucumber and Turnip; reuse existing evidence infrastructure |
 | A3 | Planned | Next.js reference + Playwright producer; same independent player, no Ruby runner |
 | A4 | Planned | Cross-language fixtures, validation and identical consumer semantics; negative and unknown-field cases |
@@ -69,3 +69,5 @@ Previous mapping: P0-P5 map W0-W5; P6 maps A1/W6; P7 maps W7; P8 maps A3-A4; P9 
 - 2026-11-29: [Pet Store CI #50](https://github.com/sergii/petstore/actions/runs/46269358547) passed both jobs at 5b621cf. W3.4 follow camera verified; screenshot ZIP 360082 bytes, DOM ZIP 11922 bytes. [Stacked PR #8](https://github.com/sergii/petstore/pull/8) centralizes renderer-aware action/transition selection and animation timing, with 160-case policy matrix in both browser contracts. W3.5 awaits full CI, after which W4 adaptive viewport is next. No product/repo split, release or merge.
 
 - 2026-11-29: [Pet Store CI #52](https://github.com/sergii/petstore/actions/runs/46269688007) passed both jobs at 61808f7; W3.5 policy matrix and all prior motion checks verified. W3 scoped complete. Screenshot ZIP 360512 bytes, DOM ZIP 12345 bytes. [Stacked PR #9](https://github.com/sergii/petstore/pull/9) adds W4 adaptive viewport presets, native DOM reflow vs aspect-preserving screenshot fit, actual dimensions, narrow-host controls and full scenario checks in four preview sizes. CI pending; real devices, wider accessibility/theme review remain open. No merge/release.
+
+- 2026-11-29: Maintainer proposed independent reader-device and demonstrated-application viewports. Added W4.2 four-combination acceptance matrix plus A1/W6/W8 variant requirements. Existing W4.1 width-capped preview is insufficient for mobile host / desktop application; use logical viewport plus presentation fit. Responsive reflow is conditional, and divergent mobile workflows require independent verified variants. See research log. No implementation claim.
