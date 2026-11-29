@@ -1,0 +1,29 @@
+name: "01 Requirements Assurance"
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled]
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'ci:full' && github.event.label.name != 'ci:release' && format('-ignored-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  specification-inventory:
+    name: "Specification inventory (partial)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: ${{ (github.event.action != 'labeled' && github.event.action != 'unlabeled' || github.event.label.name == 'ci:full' || github.event.label.name == 'ci:release') }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Execute check
+        shell: bash
+        run: |
+          git ls-files '*.feature' 'docs/specification-*.md' > "$RUNNER_TEMP/specification-inventory.txt"
+          test -s "$RUNNER_TEMP/specification-inventory.txt"
+          cat "$RUNNER_TEMP/specification-inventory.txt"
+          test -n "$(git ls-files '*.feature')"
+          test -f docs/specification-standard.md
+          echo 'Inventory only; requirement correctness and traceability are not validated.' >> "$GITHUB_STEP_SUMMARY"
