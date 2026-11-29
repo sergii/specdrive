@@ -88,13 +88,18 @@ function installScroll(win) {
   });
   win.scroll = win.scrollTo = (first, second) => move(false, first, second);
   win.scrollBy = (first, second) => move(true, first, second);
+  return move;
 }
 
 // Explicit logical offsets, not measured scroll range or physical geometry.
 // Nonnegative LTR/top-to-bottom coordinates only; no scroll animation.
-function installElementScroll(win, state) {
+function installElementScroll(win, state, moveWindow) {
   const proto = win.Element.prototype;
   const positions = new WeakMap();
+  // In standards mode the root element aliases the window scroll state.
+  // Quirks-mode body/root rules are not modeled.
+  const isRoot = node => win.document.compatMode === "CSS1Compat" &&
+    node === win.document.documentElement;
   const position = node => {
     if (!(node instanceof win.Element)) throw new TypeError("Expected Element");
     if (!positions.has(node)) positions.set(node, { x: 0, y: 0, pending: false });
@@ -111,13 +116,15 @@ function installElementScroll(win, state) {
     if (!["auto","instant","smooth"].includes(behavior)) throw new TypeError("Invalid scroll behavior");
     if (behavior === "smooth") throw new Error("UNSUPPORTED_SMOOTH_SCROLL");
     if (!node.isConnected) return;
-    if (node === win.document.scrollingElement || node === win.document.documentElement) {
-      throw new Error("UNSUPPORTED_ELEMENT_ROOT_SCROLL");
+    if (win.document.compatMode !== "CSS1Compat" &&
+        (node === win.document.documentElement || node === win.document.body)) {
+      throw new Error("UNSUPPORTED_QUIRKS_ROOT_SCROLL");
     }
     const css = win.getComputedStyle(node);
     if (css.direction === "rtl" || (css.writingMode && css.writingMode !== "horizontal-tb")) {
       throw new Error("UNSUPPORTED_ELEMENT_SCROLL_DIRECTION");
     }
+    if (isRoot(node)) return moveWindow(relative, first, second);
     const x = options.left === undefined ? p.x : Math.max(0, (relative ? p.x : 0) + number(options.left));
     const y = options.top === undefined ? p.y : Math.max(0, (relative ? p.y : 0) + number(options.top));
     if (x === p.x && y === p.y) return;
@@ -139,8 +146,8 @@ function installElementScroll(win, state) {
     scroll: { configurable:true, writable:true, value:absolute },
     scrollTo: { configurable:true, writable:true, value:absolute },
     scrollBy: { configurable:true, writable:true, value:function(first, second) { move(this,true,first,second); } },
-    scrollLeft: { configurable:true, get:function() { return position(this).x; }, set:function(value) { move(this,false,{left:value}); } },
-    scrollTop: { configurable:true, get:function() { return position(this).y; }, set:function(value) { move(this,false,{top:value}); } }
+    scrollLeft: { configurable:true, get:function() { return isRoot(this) ? win.scrollX : position(this).x; }, set:function(value) { move(this,false,{left:value}); } },
+    scrollTop: { configurable:true, get:function() { return isRoot(this) ? win.scrollY : position(this).y; }, set:function(value) { move(this,false,{top:value}); } }
   });
 }
 
@@ -169,8 +176,8 @@ function installScrollIntent(win, state) {
 function installLogicalDOM(win, state) {
   installVisibility(win);
   installDialogs(win);
-  installScroll(win);
+  const moveWindow = installScroll(win);
   installScrollIntent(win, state);
-  if (state.domProfile === "logical-element-scroll") installElementScroll(win, state);
+  if (state.domProfile === "logical-element-scroll") installElementScroll(win, state, moveWindow);
 }
 module.exports = { installLogicalDOM };

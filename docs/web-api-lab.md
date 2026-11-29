@@ -150,3 +150,23 @@ observer and FACE profiles. Ordinary Fizzy retains the logical default,
 and Session defaults remain unchanged. The worker regression exercises
 separate state, events, relative/absolute offsets and document replacement.
 Results pending; no merge.
+
+## EXP-03.2 result and standards-root scroll correction
+
+Core run 46215921230: 107 tests, 573 assertions, no failures/errors/skips.
+Studio, XPath and capability lab passed. Fizzy run 46215921171 still
+1/8: navigation, lightbox and create card now stop at the explicit
+UNSUPPORTED_ELEMENT_ROOT_SCROLL restriction. The lightbox stack shows
+keepingScrollPosition assigning HTMLHtmlElement.scrollTop. Earlier
+ambiguity is not yet resolved; it is masked by the new blocker.
+
+EXP-03.3 unifies standards-mode documentElement offsets with the
+logical window scroll state. The new profile's Rack bridge no longer
+overwrites the logical window methods with origin-only scrolling.
+Older profiles retain existing bridge behavior. Root and window
+operations share the same document scroll event path; independent
+containers retain separate state. Quirks-mode root/body scrolling is
+explicitly unsupported. Tests exercise root/window aliases with and
+without Rack bridge and document replacement. Still no physical range,
+geometry, animation or layout parity. No upstream assertion changes.
+CI pending.

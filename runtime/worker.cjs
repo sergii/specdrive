@@ -261,7 +261,7 @@ function prepareWindow(win, bridge, state) {
   if (["logical", "logical-element-scroll"].includes(state.domProfile)) installLogicalDOM(win, state);
   if (bridge) {
     installBridge(win, state);
-    if (engine === "jsdom" || engine === "jsdom31") installOriginScroll(win);
+    if ((engine === "jsdom" || engine === "jsdom31") && state.domProfile !== "logical-element-scroll") installOriginScroll(win);
     if (state.websocketUrl && typeof win.WebSocket !== "function") throw new Error("UNSUPPORTED_WEBSOCKET_ENGINE");
     if (typeof win.WebSocket === "function") installWebSocket(win, state);
   }

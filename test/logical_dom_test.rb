@@ -113,4 +113,37 @@ class LogicalDOMTest < Minitest::Test
     end
   end
 
+  def test_standards_root_and_window_share_scroll_state_with_or_without_rack_bridge
+    skip "Logical DOM profile requires Node/jsdom" if ENV["DOMSTRIDE_RUNTIME"] == "bun" || ENV["DOMSTRIDE_ENGINE"] == "happy-dom"
+    Domstride::Session.open(dom_profile: "logical-element-scroll") do |page|
+      [false, true].each do |bridge|
+        page.mount_html('<!doctype html><html><body><div id="container"></div><output id="events">Pending</output></body></html>', bridge: bridge)
+        page.execute_script(<<~JS)
+          window.addEventListener("scroll", () => document.getElementById("events").textContent = String(scrollY));
+          window.scrollTo(10, 120);
+          document.documentElement.scrollTop = 140;
+          document.documentElement.scrollBy({left:5,top:10,behavior:"instant"});
+          document.getElementById("container").scrollTop = 9;
+        JS
+        assert_equal [15,150,15,150,9], page.evaluate_script("[scrollX,scrollY,document.documentElement.scrollLeft,document.documentElement.scrollTop,document.getElementById('container').scrollTop]")
+        assert page.wait_for_text("#events", "150")
+        page.execute_script("document.documentElement.scrollTo({top:0}); window.scrollBy(2,3)")
+        assert_equal [17,3,17,3], page.evaluate_script("[scrollX,scrollY,document.documentElement.scrollLeft,document.documentElement.scrollTop]")
+      end
+      page.mount_html('<!doctype html><html><body></body></html>')
+      assert_equal [0,0], page.evaluate_script("[scrollY,document.documentElement.scrollTop]")
+    end
+  end
+
+  def test_quirks_root_scroll_is_explicitly_unsupported
+    skip "Logical DOM profile requires Node/jsdom" if ENV["DOMSTRIDE_RUNTIME"] == "bun" || ENV["DOMSTRIDE_ENGINE"] == "happy-dom"
+    Domstride::Session.open(dom_profile: "logical-element-scroll") do |page|
+      page.mount_html('<html><body>Quirks</body></html>')
+      assert_equal "BackCompat", page.evaluate_script("document.compatMode")
+      assert_match(/UNSUPPORTED_QUIRKS_ROOT_SCROLL/, assert_raises(Domstride::JavaScriptError) {
+        page.execute_script("document.body.scrollTop = 10")
+      }.message)
+    end
+  end
+
 end
