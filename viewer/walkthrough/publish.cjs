@@ -15,7 +15,7 @@ function publishWalkthrough(input,destination,{approved=false}={}){
     const title=manifest.title,player="player.html";
     const iframe='<iframe src="./player.html" title="Interactive walkthrough" width="100%" height="900" loading="lazy" referrerpolicy="no-referrer"></iframe>';
     const mdxIframe='<iframe src="./player.html" title="Interactive walkthrough" width="100%" height={900} loading="lazy" referrerPolicy="no-referrer" />';
-    const variants=manifest.variants.map(v=>({id:v.id,application:v.application,viewport:v.viewport,source:v.source,steps:v.steps.map(s=>({id:s.semantic_id,title:s.title,description:s.description,evidence:s.evidence?.kind||"none"}))}));
+    const variants=manifest.variants.map(v=>({id:v.id,application:v.application,viewport:v.viewport,source:Object.fromEntries(["producer","run_id","attempt_id","commit","viewport_basis"].filter(k=>typeof v.source[k]==="string").map(k=>[k,v.source[k]])),steps:v.steps.map(s=>({id:s.semantic_id,title:s.title,description:s.description,evidence:s.evidence?.kind||"none"}))}));
     const markdown=["# "+prose(title),"","[Open interactive walkthrough](./player.html)","","The application variant can be selected in the player. Reconstructed DOM is not original pixel evidence.",""];
     for(const v of variants){
       markdown.push("## "+prose(v.application+" · "+v.id),"");
