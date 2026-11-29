@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/release-license.yml'
       - 'scripts/release_license_inventory.rb'
+      - 'scripts/release_ruby_advisories.py'
       - 'runtime/**'
       - 'specdrive.gemspec'
   workflow_dispatch:
@@ -36,6 +37,10 @@ jobs:
           "$GEM_HOME/bin/specdrive" setup
           ruby "$GITHUB_WORKSPACE/scripts/release_license_inventory.rb" "$out/specdrive.gem" "$out"
           { ruby -v; node -v; npm -v; } > "$out/environment.txt"
+      - name: Query RubyGems advisories for installed versions
+        run: |
+          out="$RUNNER_TEMP/license-evidence"
+          python3 scripts/release_ruby_advisories.py "$out/dependency-licenses.json" "$out/ruby-advisories.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
