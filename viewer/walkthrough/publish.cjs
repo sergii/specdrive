@@ -16,6 +16,7 @@ function publicationPayload(loaded){
     steps:v.steps.map(s=>({
       ...pick(s,["id","semantic_id","title","description","action"]),
       evidence:s.evidence===null?null:pick(s.evidence,["kind","file","size_bytes","sha256"]),
+      ...(s.evidence?.kind==="dom_snapshot"&&s.derivation?.policy==="dom-minimize-v1"&&/^[0-9a-f]{64}$/.test(s.derivation.source_sha256)&&s.derivation.derived_sha256===s.evidence.sha256?{derivation:pick(s.derivation,["policy","source_sha256","derived_sha256"])}:{}),
       ...(s.target?{target:pick(s.target,s.target.kind==="point"?["kind","x","y"]:["kind","key"])}:{})
     }))
   }))};
