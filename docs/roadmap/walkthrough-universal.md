@@ -9,8 +9,8 @@ Status labels: verified = observed scoped evidence; existing = implementation av
 | ID | Status | Scope / acceptance |
 |---|---|---|
 | W0 | Verified | Pet Store dual-mode PoC, same four checkpoints, two successful CI jobs and manual maintainer playback; see research log |
-| W1 | Next | Contextual floating tooltip, configurable hotspot style, viewport-aware placement, both renderers; test navigation, bounds and reduced motion |
-| W2 | Planned | Guided cursor, typing, click and scroll animations; recorded or clearly derived, preserve exact state and skip/restart behavior |
+| W1 | Implemented, verification pending | Contextual floating tooltip, configurable hotspot style, viewport-aware placement, both renderers; test navigation, bounds and reduced motion |
+| W2 | Partial implementation, verification pending | Guided cursor, typing, click and scroll animations; recorded or clearly derived, preserve exact state and skip/restart behavior |
 | W3 | Planned | Smooth transitions, DOM state changes, zoom/pan; full snapshots first, incremental diff only if beneficial |
 | W4 | Planned | Desktop/tablet/mobile, orientation and responsive layout, keyboard and accessibility review; theme experiments as separate opt-in |
 | W5 | Planned | Same-state visual comparison, size, capture/build/playback overhead and speed across DOM, screenshot and optional video; raw samples and limitations |
@@ -53,3 +53,5 @@ Previous mapping: P0-P5 map W0-W5; P6 maps A1/W6; P7 maps W7; P8 maps A3-A4; P9 
 ## Progress log
 
 - 2026-11-29: W0 verified in Pet Store PR #6, CI #10; W1 selected as next presentation task. Keep separate from current engine memory work.
+
+- 2026-11-29: W1 first run failed during HTML generation due to ERB partial path resolution; builders now pass explicit template directory. W2 first slice added derived cursor/ripple, snapshot-based search typing in DOM, cancellation, skip and reduced-motion checks. Animated scrolling remains open. [Pet Store CI #24](https://github.com/sergii/petstore/actions/runs/46265861229) queued at review, not verified. No product/repo split or release.
