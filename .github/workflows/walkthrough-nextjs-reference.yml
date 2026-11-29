@@ -31,6 +31,7 @@ jobs:
           node --version
           npm --version
           sha256sum package-lock.json
+          node -e 'const f=require("node:fs"); const lock=f.readFileSync("package-lock.json","utf8"); const parsed=JSON.parse(lock); if(Object.values(parsed.packages).some(p=>p.resolved&&!p.resolved.startsWith("https://registry.npmjs.org/"))) throw Error("Unexpected registry"); for(const line of lock.split("\n")) console.log("WALKTHROUGH_LOCK_LINE:"+line)'
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Retain generated dependency lock for review
