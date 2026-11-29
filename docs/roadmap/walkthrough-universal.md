@@ -29,7 +29,7 @@ Status labels: verified = observed scoped evidence; existing = implementation av
 | A3 | Next.js/Playwright reference verified | Next.js reference + Playwright producer; same independent player, no Ruby runner |
 | A4 | Shared Ruby/Node compatibility and both real references verified | Cross-language fixtures, validation and identical consumer semantics; negative and unknown-field cases |
 | A5 | Planned | Additional producers (Python/PHP/Rust/mobile) when justified |
-| A6 | Planned | Versioned schema, validators, fixtures and independent compatibility distribution |
+| A6 | Contract hardening first slice implemented; CI pending | Versioned schema, validators, fixtures and independent compatibility distribution |
 
 ## E - Universal SpecDrive execution engine
 
@@ -93,3 +93,5 @@ Previous mapping: P0-P5 map W0-W5; P6 maps A1/W6; P7 maps W7; P8 maps A3-A4; P9 
 - 2026-11-29: W8 first contract CI failed only narrow host horizontal overflow check; actual Next.js documentation artifact exported successfully (52975 bytes). Fixed width bounds and long-text wrapping without changing the player. [W8 repeat CI](https://github.com/sergii/specdrive/actions/runs/46299270117) passed at c4b47cb, as did Next.js and cross-language regression; Ruby repeat still running at review. [W9 PR #60](https://github.com/sergii/specdrive/pull/60) assembles a private, Node-only local npm walkthrough consumer with explicit allowlist, version inherited from Viewer, offline pack/install checks, no runtime dependencies or install hooks, and CI tarball. Existing full Ruby Viewer remains separate; no registry publish, final name or repo split. W9 CI pending. A6 stable distribution/security review and remaining production fidelity work are separate follow-ups.
 
 - 2026-11-29: [W9 local distribution CI](https://github.com/sergii/specdrive/actions/runs/46299409277) passed at a0853eb. Offline npm pack/install, independent CLI build/publish, byte-identical player outputs, package inventory, existing destination and tampered evidence checks verified. Local tarball 12393 bytes, 12 files; [CI artifact](https://github.com/sergii/specdrive/actions/runs/46299409277/artifacts/15325900191). Scoped W0-W9 research path complete; no stable release or production-readiness claim. Next review stacked PRs and outstanding A6 protocol/distribution hardening, full visual fidelity, privacy, and framework adapters before deciding on merges or public packaging.
+
+- 2026-11-29: Consolidation PR #61 merged into main at dc398fa after all eight applicable workflows passed; prior stacked PRs superseded, branches retained. A6 first slice aligns DOM metadata size bounds to the existing producer/loader limit, adds a three-way structural/Node/Ruby compatibility corpus and documents version evolution. Experimental status retained; dependency lockfile, parser-level JSON edge cases and release gates remain open. No release.
