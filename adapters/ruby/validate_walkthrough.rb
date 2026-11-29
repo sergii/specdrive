@@ -4,7 +4,7 @@ module WalkthroughMetadata
     check = ->(ok, field) { raise ArgumentError, "Invalid walkthrough: #{field}" unless ok }
     id = ->(v) { v.is_a?(String) && v.match?(/\A[A-Za-z0-9][A-Za-z0-9_-]{0,127}\z/) }
     string = ->(v, max) { v.is_a?(String) && v.bytesize.between?(1, max) }
-    integer = ->(v, max) { v.is_a?(Integer) && v.between?(1, max) }
+    integer = ->(v, max) { v.is_a?(Numeric) && v.finite? && v == v.to_i && v.between?(1, max) }
     array = ->(v, max) { v.is_a?(Array) && v.size.between?(1, max) }
     unit = ->(v) { v.is_a?(Numeric) && v.finite? && v.between?(0, 1) }
     unique = ->(seen, v) { check.call(!seen.key?(v), "duplicate identity"); seen[v] = true }
