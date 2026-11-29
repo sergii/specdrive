@@ -1,6 +1,7 @@
 // Standard-library bundle writer, independent of any execution engine.
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
 const {validateWalkthrough}=require("../../protocol/validate_walkthrough.cjs");
+const {parseWalkthroughJSON}=require("../../protocol/parse_walkthrough.cjs");
 function occupied(file){try{fs.lstatSync(file);return true}catch(e){if(e.code==="ENOENT")return false;throw e}}
 function writeWalkthrough(destination,{guide_id,title,variants}){
   destination=path.resolve(destination);
@@ -21,7 +22,9 @@ function writeWalkthrough(destination,{guide_id,title,variants}){
       return {...step,evidence:{kind,file,size_bytes:bytes.length,sha256:crypto.createHash("sha256").update(bytes).digest("hex")}};
     })}))};
     validateWalkthrough(manifest);
-    fs.writeFileSync(path.join(temp,"walkthrough.json"),JSON.stringify(manifest),{flag:"wx",mode:0o600});
+    const json=JSON.stringify(manifest);
+    validateWalkthrough(parseWalkthroughJSON(Buffer.from(json)));
+    fs.writeFileSync(path.join(temp,"walkthrough.json"),json,{flag:"wx",mode:0o600});
     if(occupied(destination))throw Error("Destination exists");
     fs.renameSync(temp,destination);
     return destination;
