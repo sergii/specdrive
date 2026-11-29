@@ -25,3 +25,26 @@ source and computed-style chain of both Fizzy Add a card buttons using
 the pinned revision. Do not select an arbitrary first match or silence
 JavaScript errors. Preserve the original eight Fizzy cases and equal
 assertion-count gate.
+
+## EXP-01 observed results
+
+Run 46213546680 (3e2814d): Chromium 12/12, jsdom 31 6/12, Happy DOM
+4/12, jsdom 26 3/12. The two jsdom versions expose attachInternals but
+all four tested form methods are undefined. Happy DOM lacks attachInternals
+in this probe. Happy DOM accepts observer registration but delivers no
+resize callbacks during the bounded probe. jsdom 31 passes the five
+synthetic computed-style visibility fixtures. None proves real Fizzy
+visibility parity. Raw evidence: artifact 15291230448.
+
+## EXP-02 combined observer profile
+
+Explicit opt-in `observer_profile: "logical-visible-manual-resize"`
+combines existing logical intersection delivery with existing explicit
+content-box resize notifications. No default changes, no automatic
+geometry or resize callbacks, and no silent JavaScript error handling.
+An unchanged DOM style mutation must not invent dimensions. The
+combined-profile test exercises initial intersection, absence of automatic
+resize, explicit resize, repeated dimensions and disconnect. The existing
+profiles retain their prior behavior. This is experimental test-controlled
+behavior, not browser ResizeObserver parity. Fizzy has not yet been
+switched to this profile; it still requires a separate diagnostic run.

@@ -32,7 +32,7 @@ module Specdrive
       @assets = settings[:assets]
       @asset_warnings = settings[:asset_warnings]
       @observer_profile = settings[:observer_profile]
-      raise ArgumentError, "Unknown observer profile" unless %w[off manual logical-visible].include?(@observer_profile)
+      raise ArgumentError, "Unknown observer profile" unless %w[off manual logical-visible logical-visible-manual-resize].include?(@observer_profile)
       if @observer_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
         raise ArgumentError, "Observer profile requires Node/jsdom"
       end
