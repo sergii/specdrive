@@ -41,3 +41,17 @@ From source checkout: `node viewer/walkthrough/build.cjs BUNDLE_DIRECTORY NEW_HT
 W6.1 browser CI initially failed because Playwright waitForFunction attempted eval under the player's CSP. Polling via the automation channel fixed the test without enabling unsafe-eval; [verification run](https://github.com/sergii/specdrive/actions/runs/46285684628) passed. W6.2 adds renderer-independent contextual tooltips (plain text, collision-aware placement, fallback instructions below the frame) and a 240 ms guided incoming-frame fade. Direct navigation, variant switches and reduced motion are immediate; missing evidence has no animation. New browser checks sample actual opacity and verify both renderer tooltips and reduced motion. No original CSS or application-specific typing/morph/camera logic is transferred yet.
 
 W7 exports via the same standalone builder from the isolated package. The CLI requires Ruby 3.3+ and Node.js; direct `node walkthrough/build.cjs` needs only Node.js. Playback requires only a browser. The preview package excludes producer adapters, fixtures and test dependencies. The compatibility inventory marks this profile experimental. Existing Report, Replay and Docs commands remain unchanged. Package tests check inventory integrity, successful offline build, no overwrite and rejection of tampered evidence. No registry release or publication service.
+
+## Walkthrough documentation publication (W8 preview)
+
+From an isolated Viewer package:
+
+`bin/viewer walkthrough publish --reviewed-synthetic BUNDLE_DIRECTORY NEW_DIRECTORY`
+
+From a source checkout:
+
+`node viewer/walkthrough/publish.cjs --reviewed-synthetic BUNDLE_DIRECTORY NEW_DIRECTORY`
+
+Local export creates index.html, player.html, README.md, guide.mdx, embed.txt and publication.json. All formats link to the same player; application variants are selected inside it. HTML/iframe supports ordinary static hosting; Markdown provides a link and readable instructions (GitHub does not execute interactive HTML in Markdown). MDX contains an iframe and text fallback. Copy the player alongside the served guide or adjust its URL for your documentation platform; platform-specific asset routing, iframe restrictions and deployment configuration are not automated. A generic MDX compilation and loopback HTTP browser check are included; no claim of native Mintlify/Docusaurus integration.
+
+The operator must explicitly review synthetic evidence and metadata before export. The approval switch is not automated privacy validation, authorization or redaction. Embedded payloads retain original supplied evidence and metadata even when markup is restricted at render time. The output inventory records source and SHA-256, not authenticity or freshness verification. Do not publish production data or secrets. No network upload, hosting account, CDN, overwrite or concurrent writer guarantee. Existing Report, Replay and Docs commands unchanged. Node standard library for export, browser for playback; MDX compiler and Playwright are test-only dependencies.
