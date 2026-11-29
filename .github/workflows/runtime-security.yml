@@ -41,15 +41,9 @@ jobs:
           cd "$RUNNER_TEMP/security-runtime"
           npm view "happy-dom@$HAPPY_DOM_VERSION" version engines --json
           npm view "ws@$WS_VERSION" version engines --json
-          if ! node -e 'const p=require("./package.json"); process.exit(p.dependencies["happy-dom"]===process.env.HAPPY_DOM_VERSION && p.dependencies.ws===process.env.WS_VERSION ? 0 : 1)'; then
-            npm pkg set "dependencies.happy-dom=$HAPPY_DOM_VERSION" "dependencies.ws=$WS_VERSION"
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          fi
+          node -e 'const p=require("./package.json"); if(p.dependencies["happy-dom"]!==process.env.HAPPY_DOM_VERSION || p.dependencies.ws!==process.env.WS_VERSION) process.exit(1)'
           cp package.json "$out/runtime-package.json"
           cp package-lock.json "$out/runtime-package-lock.json"
-          echo SPECDRIVE_SECURITY_LOCK_BEGIN
-          cat package-lock.json
-          echo SPECDRIVE_SECURITY_LOCK_END
           npm ci --omit=dev --ignore-scripts --no-audit --no-fund
           cmp package-lock.json "$out/runtime-package-lock.json"
           npm ls --all --json > "$out/runtime-tree.json"
@@ -67,7 +61,7 @@ jobs:
           (cd "$base"; bundle install; npm install --no-audit --no-fund; npm run build:reference)
           cp "$base/Gemfile.lock" Gemfile.lock
           cp "$base/package-lock.json" package-lock.json
-          npm pkg set "dependencies.happy-dom=$HAPPY_DOM_VERSION" "dependencies.ws=$WS_VERSION"
+          node -e 'const p=require("./package.json"); if(p.dependencies["happy-dom"]!==process.env.HAPPY_DOM_VERSION || p.dependencies.ws!==process.env.WS_VERSION) process.exit(1)'
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           BUNDLE_FROZEN=true bundle install
           npm ci --no-audit --no-fund
