@@ -9,6 +9,7 @@ const sourceProtocol=path.join(__dirname,"../../protocol/validate_walkthrough.cj
 const packageRoot=path.resolve(__dirname,"..");
 const packaged=fs.existsSync(path.join(packageRoot,"manifest.json"));
 const {validateWalkthrough}=require(packaged?localProtocol:sourceProtocol);
+const {parseWalkthroughJSON}=require(path.join(path.dirname(packaged?localProtocol:sourceProtocol),"parse_walkthrough.cjs"));
 const utf8=bytes=>new TextDecoder("utf-8",{fatal:true}).decode(bytes);
 function readRegular(file,limit){
   const info=fs.lstatSync(file);
@@ -27,7 +28,7 @@ function readRegular(file,limit){
 function loadWalkthrough(directory){
   const root=path.resolve(directory);
   if(!fs.lstatSync(root).isDirectory()||fs.realpathSync(root)!==root)throw Error("Expected canonical local bundle directory");
-  const manifest=JSON.parse(utf8(readRegular(path.join(root,"walkthrough.json"),256*1024)));
+  const manifest=parseWalkthroughJSON(readRegular(path.join(root,"walkthrough.json"),256*1024));
   validateWalkthrough(manifest);
   const assets=Object.create(null);
   for(const variant of manifest.variants)for(const step of variant.steps){

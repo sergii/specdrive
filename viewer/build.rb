@@ -38,7 +38,7 @@ mapping = {
   lib/domstride/documentation/export-docs.cjs
   protocol/case-v1.schema.json protocol/run-v1.schema.json
   protocol/specification-v1.schema.json protocol/compatibility-v1.json
-  protocol/walkthrough-v1.schema.json protocol/validate_walkthrough.cjs
+  protocol/walkthrough-v1.schema.json protocol/validate_walkthrough.cjs protocol/parse_walkthrough.cjs
 ].each { |path| mapping[path] = path }
 entries = mapping.sort_by { |_, target| target }.map do |source, target|
   path = File.join(root, source)

@@ -1,0 +1,34 @@
+name: Walkthrough protocol distribution
+on:
+  pull_request:
+    paths:
+      - 'protocol/distribution/**'
+      - 'protocol/*walkthrough*'
+      - 'protocol/fixtures/walkthrough-v1.metadata.json'
+      - 'adapters/ruby/*walkthrough*'
+      - '.github/workflows/walkthrough-protocol-distribution.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract-package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - run: node --test protocol/distribution/check_package.test.cjs
+      - run: node protocol/distribution/build.cjs "$RUNNER_TEMP/walkthrough-protocol"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: walkthrough-protocol-v1-experimental
+          path: ${{ runner.temp }}/walkthrough-protocol/
+          if-no-files-found: error
+          retention-days: 14

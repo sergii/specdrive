@@ -1,4 +1,5 @@
 # Standard-library equivalent of the experimental metadata contract.
+require "json"
 module WalkthroughMetadata
   def self.validate!(m)
     check = ->(ok, field) { raise ArgumentError, "Invalid walkthrough: #{field}" unless ok }
@@ -35,7 +36,7 @@ module WalkthroughMetadata
         check.call(e.is_a?(Hash) && %w[screenshot dom_snapshot].include?(e["kind"]), "evidence kind")
         extension = e["kind"] == "screenshot" ? "png" : "html"
         file = e["file"]
-        check.call(file.is_a?(String) && file.match?(/\Aassets\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.#{extension}\z/) && integer.call(e["size_bytes"], 8388608) && e["sha256"].is_a?(String) && e["sha256"].match?(/\A[0-9a-f]{64}\z/), "asset metadata")
+        check.call(file.is_a?(String) && file.match?(/\Aassets\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.#{extension}\z/) && integer.call(e["size_bytes"], extension == "png" ? 8388608 : 262144) && e["sha256"].is_a?(String) && e["sha256"].match?(/\A[0-9a-f]{64}\z/), "asset metadata")
         identity = e.values_at("kind", "size_bytes", "sha256")
         if assets.key?(file)
           check.call(assets[file] == identity, "conflicting asset")

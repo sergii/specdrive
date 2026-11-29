@@ -1,0 +1,41 @@
+name: Walkthrough historical compatibility
+on:
+  pull_request:
+    paths:
+      - 'protocol/*walkthrough*'
+      - 'adapters/**/*walkthrough*'
+      - 'viewer/walkthrough/**'
+      - 'examples/walkthrough/check_historical.test.cjs'
+      - '.github/workflows/walkthrough-historical.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  historical:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: fa2426eb27a4d4d073e489e2679685677159caa5
+          path: historical/ruby
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 7c5696818505dd22e710a976c0c0e321a48b270d
+          path: historical/node
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - name: Verify historical producers with current consumer
+        env:
+          HISTORICAL_RUBY_ROOT: ${{ github.workspace }}/historical/ruby
+          HISTORICAL_NODE_ROOT: ${{ github.workspace }}/historical/node
+        run: node --test examples/walkthrough/check_historical.test.cjs

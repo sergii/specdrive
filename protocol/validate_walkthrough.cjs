@@ -30,7 +30,7 @@ function validateWalkthrough(m){
       const e=step.evidence,t=step.target;
       if(e===null){check(t===undefined,"missing evidence target");continue}
       check(object(e)&&["screenshot","dom_snapshot"].includes(e.kind)&&typeof e.file==="string"&&/^assets\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.(png|html)$/.test(e.file),"evidence");
-      check(e.file.endsWith(e.kind==="screenshot"?".png":".html")&&integer(e.size_bytes,8388608)&&typeof e.sha256==="string"&&/^[0-9a-f]{64}$/.test(e.sha256),"asset metadata");
+      check(e.file.endsWith(e.kind==="screenshot"?".png":".html")&&integer(e.size_bytes,e.kind==="screenshot"?8388608:262144)&&typeof e.sha256==="string"&&/^[0-9a-f]{64}$/.test(e.sha256),"asset metadata");
       const existing=assets.get(e.file);
       if(existing)check(existing.kind===e.kind&&existing.size_bytes===e.size_bytes&&existing.sha256===e.sha256,"conflicting asset");
       else{assets.set(e.file,e);total+=e.size_bytes;check(total<=32*1024*1024,"total asset size")}

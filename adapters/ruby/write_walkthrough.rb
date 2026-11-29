@@ -4,6 +4,7 @@ require "digest"
 require "fileutils"
 require "tmpdir"
 require_relative "validate_walkthrough"
+require_relative "parse_walkthrough"
 
 module WalkthroughArtifact
   def self.write(directory, guide_id:, title:, variants:)
@@ -39,7 +40,7 @@ module WalkthroughArtifact
       end
       manifest = {format: "domstride.walkthrough", schema_version: 1, guide_id: guide_id, title: title, variants: entries}
       json = JSON.generate(manifest)
-      WalkthroughMetadata.validate!(JSON.parse(json))
+      WalkthroughMetadata.validate!(WalkthroughJSON.parse(json))
       raise ArgumentError, "Manifest exceeds limit" if json.bytesize > 256 * 1024
       File.write(File.join(temporary, "walkthrough.json"), json)
       raise ArgumentError, "Destination exists" if File.exist?(destination) || File.symlink?(destination)

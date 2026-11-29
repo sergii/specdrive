@@ -27,7 +27,11 @@ jobs:
       - name: Install reference dependencies
         working-directory: examples/walkthrough/nextjs
         run: |
-          npm install --no-audit --no-fund
+          node --version
+          npm --version
+          sha256sum package-lock.json
+          npm ci --no-audit --no-fund
+          git diff --exit-code -- package.json package-lock.json
           npx playwright install --with-deps chromium
       - name: Run actual Next.js test and capture
         working-directory: examples/walkthrough/nextjs

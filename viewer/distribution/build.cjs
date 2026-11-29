@@ -10,7 +10,8 @@ function buildPackage(destination){
     "viewer/distribution/README.md":"README.md",
     "LICENSE":"LICENSE",
     "protocol/walkthrough-v1.schema.json":"protocol/walkthrough-v1.schema.json",
-    "protocol/validate_walkthrough.cjs":"protocol/validate_walkthrough.cjs"
+    "protocol/validate_walkthrough.cjs":"protocol/validate_walkthrough.cjs",
+    "protocol/parse_walkthrough.cjs":"protocol/parse_walkthrough.cjs"
   };
   for(const name of ["build.cjs","load.cjs","publish.cjs","player.html","player.js"])mapping["viewer/walkthrough/"+name]="walkthrough/"+name;
   const entries=Object.entries(mapping).map(([source,file])=>{
