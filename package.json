@@ -4,14 +4,14 @@
   "version": "0.0.1",
   "dependencies": {
     "jsdom": "26.1.0",
-    "happy-dom": "20.11.15",
+    "happy-dom": "21.0.4",
     "@hotwired/stimulus": "3.2.2",
     "@hotwired/turbo": "8.0.18",
     "esbuild": "0.25.12",
     "playwright": "1.56.1",
     "jsdom31": "npm:jsdom@31.0.0",
     "acorn": "8.15.0",
-    "ws": "8.18.3",
+    "ws": "8.23.1",
     "xpath": "0.0.34"
   },
   "scripts": {
