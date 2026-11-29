@@ -49,3 +49,11 @@ test("publication preserves a dangling destination symlink",t=>{
   assert.throws(()=>publishWalkthrough(input,output,{approved:true}),/Destination exists/);
   assert.ok(fs.lstatSync(output).isSymbolicLink());
 });
+
+test("publication loads one verified input snapshot",t=>{
+  const {input,output}=fixture(t),manifestPath=path.join(input,"walkthrough.json");
+  const open=fs.openSync;let reads=0;
+  t.mock.method(fs,"openSync",function(file,...args){if(file===manifestPath)reads++;return open.call(fs,file,...args)});
+  publishWalkthrough(input,output,{approved:true});
+  assert.equal(reads,1);
+});
