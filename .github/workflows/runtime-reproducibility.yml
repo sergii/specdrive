@@ -1,0 +1,59 @@
+name: SpecDrive runtime reproducibility
+on:
+  pull_request:
+    paths:
+      - 'runtime/**'
+      - 'lib/domstride/runtime.rb'
+      - 'specdrive.gemspec'
+      - '.github/workflows/runtime-reproducibility.yml'
+      - 'test/runtime_setup_test.rb'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: runtime-reproducibility-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Resolve or validate runtime lock and clean install
+        env:
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/runtime-evidence"
+          mkdir -p "$out" "$RUNNER_TEMP/runtime-clean"
+          cp runtime/package.json "$RUNNER_TEMP/runtime-clean/"
+          cd "$RUNNER_TEMP/runtime-clean"
+          if [[ -f "$GITHUB_WORKSPACE/runtime/package-lock.json" ]]; then
+            cp "$GITHUB_WORKSPACE/runtime/package-lock.json" .
+          else
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          cp package-lock.json "$out/package-lock.json"
+          npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+          cmp package-lock.json "$out/package-lock.json"
+          npm ls --all --json > "$out/dependency-tree.json"
+          node -e 'for (const name of ["jsdom", "jsdom31", "happy-dom", "esbuild", "acorn", "ws", "xpath"]) require(name); require("esbuild").transformSync("const x = 1")'
+          npm audit --omit=dev --json > "$out/npm-audit.json" || echo "Audit nonzero; review JSON before release"
+          node -e 'const lock=require("./package-lock.json"); console.log(JSON.stringify(Object.entries(lock.packages).filter(([path])=>path).map(([path,p])=>({path,version:p.version,license:p.license||null,optional:!!p.optional})),null,2))' > "$out/license-inventory.json"
+          { node --version; npm --version; sha256sum package-lock.json; } > "$out/environment.txt"
+          if [[ ! -f "$GITHUB_WORKSPACE/runtime/package-lock.json" ]]; then
+            echo SPECDRIVE_LOCK_CANDIDATE_BEGIN
+            cat package-lock.json
+            echo SPECDRIVE_LOCK_CANDIDATE_END
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runtime-reproducibility
+          path: ${{ runner.temp }}/runtime-evidence/
+          if-no-files-found: error
