@@ -1,0 +1,27 @@
+# Walkthrough privacy and evidence boundary
+
+2026-11-30. Follow-up to A6 integration. Scope: synthetic local preview only. Browser execution isolation, integrity, privacy and authenticity are different properties.
+
+## Findings from current implementation
+
+| Surface | Observed behavior | Risk / decision |
+|---|---|---|
+| Next.js reference capture | Full viewport PNG and selected DOM text/live input values | Real inputs and visible text may contain PII/secrets. Capture only reviewed synthetic scenarios. |
+| Pet Store converter | Reads completed allowlisted DOM output or original PNG | Sanitization is not data redaction; screenshots retain pixels. |
+| Ruby/Node bundle writers | Preserve caller metadata extensions and supplied media bytes | Raw bundles are private local evidence, not automatically shareable. |
+| Strict loader | Verifies raw JSON, local file bounds and SHA-256 | Integrity is not confidentiality, redaction or authenticated provenance. |
+| Standalone local player | Embeds entire loaded manifest and raw asset content | Hidden attributes, unsupported nodes, metadata and pixel content can be extracted from the file even if not rendered. |
+| Browser restricted DOM | Copies allowed nodes, removes script/URL attributes, hides unsupported input values | Reduces execution risk; does not remove original bytes from the exported file. |
+| Publisher | Explicit synthetic approval; previously embedded all loaded metadata | P1 projects only known metadata fields before generating every output. Raw media and known text remain. |
+| CI artifacts | Synthetic evidence uploaded with finite retention | Never treat CI logs, raw captures or artifacts as safe places for actual secrets. |
+
+## Privacy roadmap
+
+- P0: document trust boundaries and distinguish original evidence, local playback and publication.
+- P1: minimize publication metadata using an explicit nested allowlist. Keep the original manifest and local player unchanged. Remove unknown extensions and restrict optional viewport_basis to captured/reconstruction. Preserve known semantic steps, provenance, targets and exact evidence hashes. Verify with unique synthetic canaries across all nesting levels and all publication files.
+- P2: pre-serialization DOM evidence transformation, using a real HTML parser rather than regex. Explicit capture allowlists, sensitive node/subtree exclusion and form-value policy. Verify actual output bytes, not only rendered appearance. Derived evidence must be labeled and hashed separately; do not imply original captured DOM is unchanged.
+- P3: screenshot privacy boundary. Prefer masking before capture using application/test-specific selectors; verify synthetic pixel canaries and fail closed if required masks cannot be resolved. No automatic PII detection guarantee. Decide whether unreviewed screenshots should be excluded rather than transformed.
+- P4: bind explicit human review to the exact candidate publication bytes and policy. Reject stale approval on changed content. Separate source and derived evidence hashes, review decision and provenance. No signature or authenticated approval claim without implementation.
+- P5: end-to-end negative privacy corpus and release decision, including capture/bundle/HTML/MDX/inventory and failure paths. Only then evaluate broader sharing; production use remains blocked pending explicit policy and security review.
+
+P1 is metadata minimization, not a general redactor. Known titles, descriptions, IDs, source fields, DOM text and raw HTML, and all PNG bytes can still carry secrets. Do not use real production evidence. No capture change, wire format change, new dependency, automatic deployment or stable release. Local player intentionally retains its original fidelity and metadata. This stage does not modify existing bundles or delete prior CI artifacts.
