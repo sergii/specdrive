@@ -63,3 +63,7 @@ The experimental wire reader requires valid UTF-8 without BOM, standard JSON gra
 ### Historical compatibility (A6.3)
 
 Historical tests execute the original Ruby producer at A2 commit fa2426eb27a4d4d073e489e2679685677159caa5 and Node producer at A3 commit 7c5696818505dd22e710a976c0c0e321a48b270d in independently pinned source checkouts. Both write a common historical synthetic PNG/DOM fixture, including absent evidence and additive metadata. The current loader compares accepted manifests, asset bytes and generated standalone HTML with the current producer. Negative fixtures document intentional rejection of invalid semantic IDs, unsafe numeric extensions and tampered assets. These are regenerated historical-format bundles, not archived original CI downloads or an exhaustive historical corpus; current Ruby/Node runtimes execute the old code. The real reference jobs remain separate. No schema migration or version bump.
+
+### Independent protocol distribution (A6.5)
+
+`node protocol/distribution/build.cjs NEW_DIRECTORY` assembles the standalone experimental walkthrough v1 contract: structural schema, canonical Node/Ruby raw and metadata validators, metadata-only fixture, nine portable conformance vectors, implementation guide and SHA-256 inventory. No Viewer, execution engine, producer runtime or registry publication. Isolated package CI compares file bytes across two builds and executes both language readers from the exported directory. Distribution is not a stable release; the asset loader and rendering remain separate.
