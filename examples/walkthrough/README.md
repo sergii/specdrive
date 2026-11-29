@@ -1,0 +1,11 @@
+# Ruby walkthrough reference (A2)
+
+This is a research adapter, not a general Rails integration or a new test runner. The CI matrix checks out the public synthetic Pet Store reference at commit 963d09d5b2c7ea13ecb4da1537afc2eb469d42c8, executes its existing filter-listings test through Selenium or the pinned browserless driver, and exports four checkpoints only after the test process passes. Capture remains opt-in.
+
+The Ruby standard-library writer in adapters/ruby/write_walkthrough.rb writes a new local bundle with generated relative asset names, byte limits and SHA-256, then finalizes the manifest in a temporary directory and renames it into place. Callers must provide valid semantic metadata; the independent consumer validates it. No concurrent writer support. Hashes do not certify provenance or redact content.
+
+The reference converter requires the original screenshot manifest or the existing sanitized DOM builder output. It assigns explicit scenario semantic identities, preserves screenshot geometry and maps inert DOM targets to marker keys. Forms become inert divs, links become spans, and submit inputs become buttons without app scripts or URLs. The DOM preview viewport is a declared reconstruction size (1024 x 720), not a measured browserless layout. The screenshot viewport is captured. Both variants reference the actual Pet Store commit and the CI run/attempt identity. They are separate bundles for this first test, not separate captures of desktop/mobile layouts.
+
+The independent Node builder verifies each bundle and generates a self-contained HTML file. A separate Chromium check opens it, navigates the four checkpoints, checks target alignment, verifies actual DOM search value, filtered result and details, and rejects page errors/external HTTP(S) requests. Screenshot mode verifies PNG decoding and recorded point alignment, not pixel semantic equivalence. CI publishes only the converted bundle and standalone player after success. No raw DOM capture is published.
+
+No generic RSpec/Cucumber/Turnip integration, original CSS fidelity, advanced motion or production publication claim. This is the first reference proving the producer/consumer boundary; remaining producer adapters can follow after acceptance.
