@@ -1,0 +1,40 @@
+name: Walkthrough artifact contract
+on:
+  pull_request:
+    paths:
+      - 'viewer/walkthrough/**'
+      - 'viewer/build.rb'
+      - 'viewer/bin/viewer'
+      - 'protocol/compatibility-v1.json'
+      - 'protocol/walkthrough-v1.schema.json'
+      - 'protocol/validate_walkthrough.cjs'
+      - 'protocol/check_walkthrough.test.cjs'
+      - 'protocol/fixtures/walkthrough-v1.metadata.json'
+      - '.github/workflows/walkthrough-contract.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test protocol/check_walkthrough.test.cjs
+      - run: node --test viewer/walkthrough/check_player.test.cjs
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - run: node --test viewer/walkthrough/check_package.test.cjs
+      - run: node --test viewer/walkthrough/check_publish.test.cjs
+      - name: Install browser test dependency (not part of player)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/walkthrough-browser" --no-save playwright@1.51.1 @mdx-js/mdx@3.1.0
+          "$RUNNER_TEMP/walkthrough-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify standalone HTML in Chromium
+        run: NODE_PATH="$RUNNER_TEMP/walkthrough-browser/node_modules" node viewer/walkthrough/check_browser.cjs
+      - name: Verify published guide and MDX
+        run: NODE_PATH="$RUNNER_TEMP/walkthrough-browser/node_modules" node viewer/walkthrough/check_publish_browser.cjs

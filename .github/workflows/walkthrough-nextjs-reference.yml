@@ -1,0 +1,52 @@
+name: Walkthrough Next.js reference
+on:
+  pull_request:
+    paths:
+      - 'adapters/protocol/write_walkthrough.cjs'
+      - 'examples/walkthrough/nextjs/**'
+      - 'examples/walkthrough/check_nextjs.cjs'
+      - 'viewer/walkthrough/**'
+      - 'protocol/*walkthrough*'
+      - '.github/workflows/walkthrough-nextjs-reference.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install reference dependencies
+        working-directory: examples/walkthrough/nextjs
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Run actual Next.js test and capture
+        working-directory: examples/walkthrough/nextjs
+        run: |
+          mkdir -p "$RUNNER_TEMP/nextjs-walkthrough"
+          WALKTHROUGH_OUTPUT="$RUNNER_TEMP/nextjs-walkthrough/bundle" WALKTHROUGH_RUN_ID="gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" npm test
+      - name: Open artifact with independent player
+        run: NODE_PATH="$GITHUB_WORKSPACE/examples/walkthrough/nextjs/node_modules" node examples/walkthrough/check_nextjs.cjs "$RUNNER_TEMP/nextjs-walkthrough/bundle" "$RUNNER_TEMP/nextjs-walkthrough/index.html"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: nextjs-reference-walkthrough
+          path: ${{ runner.temp }}/nextjs-walkthrough/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Export reviewed synthetic reference documentation
+        run: node viewer/walkthrough/publish.cjs --reviewed-synthetic "$RUNNER_TEMP/nextjs-walkthrough/bundle" "$RUNNER_TEMP/nextjs-docs"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: nextjs-reference-documentation
+          path: ${{ runner.temp }}/nextjs-docs/
+          if-no-files-found: error
+          retention-days: 14

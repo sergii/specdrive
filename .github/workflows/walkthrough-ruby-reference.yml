@@ -1,0 +1,89 @@
+name: Walkthrough Ruby reference
+on:
+  pull_request:
+    paths:
+      - 'adapters/ruby/write_walkthrough.rb'
+      - 'examples/walkthrough/**'
+      - 'viewer/walkthrough/**'
+      - 'protocol/*walkthrough*'
+      - '.github/workflows/walkthrough-ruby-reference.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: screenshot
+            driver: selenium
+            capture: find-a-listing
+          - mode: dom
+            driver: domstride
+            capture: find-a-listing-dom
+    env:
+      REFERENCE_SHA: 963d09d5b2c7ea13ecb4da1537afc2eb469d42c8
+      SYSTEM_TEST_DRIVER: ${{ matrix.driver }}
+      CAPTURE_WALKTHROUGH: '1'
+      SE_TIMEOUT: '900'
+      SE_SKIP_DRIVER_IN_PATH: 'true'
+      SE_FORCE_BROWSER_DOWNLOAD: 'true'
+      SE_BROWSER_VERSION: '157.0.8103.78'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: sergii/petstore
+          ref: 963d09d5b2c7ea13ecb4da1537afc2eb469d42c8
+          path: reference
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0.10'
+          working-directory: reference
+          bundler-cache: true
+      - if: matrix.mode == 'dom'
+        working-directory: reference
+        run: |
+          bundle exec domstride setup
+          bundle exec domstride doctor --json
+      - name: Execute real Ruby test and capture
+        working-directory: reference
+        run: |
+          test "$(git rev-parse HEAD)" = "$REFERENCE_SHA"
+          RAILS_ENV=test bin/rails db:prepare
+          GITHUB_SHA="$REFERENCE_SHA" bin/rails test test/system/marketplace_test.rb -n test_filter_listings
+      - if: matrix.mode == 'dom'
+        name: Sanitize reference DOM capture
+        working-directory: reference
+        run: bundle exec ruby script/walkthrough/build_dom.rb tmp/walkthroughs/find-a-listing-dom
+      - name: Export universal walkthrough bundle
+        working-directory: reference
+        env:
+          CAPTURE: ${{ matrix.capture }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/walkthrough-output"
+          bundle exec ruby "$GITHUB_WORKSPACE/examples/walkthrough/convert_petstore.rb" "tmp/walkthroughs/$CAPTURE" "$RUNNER_TEMP/walkthrough-output/bundle" "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$MODE" "$REFERENCE_SHA"
+      - name: Install browser test dependency
+        run: |
+          npm install --prefix "$RUNNER_TEMP/walkthrough-browser" --no-save playwright@1.51.1
+          "$RUNNER_TEMP/walkthrough-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify independent player against real evidence
+        env:
+          MODE: ${{ matrix.mode }}
+        run: NODE_PATH="$RUNNER_TEMP/walkthrough-browser/node_modules" node examples/walkthrough/check_petstore.cjs "$RUNNER_TEMP/walkthrough-output/bundle" "$RUNNER_TEMP/walkthrough-output/index.html" "$MODE" "$REFERENCE_SHA"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ruby-reference-${{ matrix.mode }}
+          path: ${{ runner.temp }}/walkthrough-output/
+          if-no-files-found: error
+          retention-days: 14

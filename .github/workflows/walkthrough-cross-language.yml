@@ -1,0 +1,29 @@
+name: Walkthrough cross-language compatibility
+on:
+  pull_request:
+    paths:
+      - 'adapters/ruby/*walkthrough*'
+      - 'adapters/protocol/write_walkthrough.cjs'
+      - 'protocol/*walkthrough*'
+      - 'examples/walkthrough/*contract*'
+      - 'examples/walkthrough/check_cross_language.test.cjs'
+      - 'viewer/walkthrough/**'
+      - '.github/workflows/walkthrough-cross-language.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - run: node --test examples/walkthrough/check_cross_language.test.cjs

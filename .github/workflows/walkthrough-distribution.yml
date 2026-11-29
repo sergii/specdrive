@@ -1,0 +1,35 @@
+name: Walkthrough local distribution
+on:
+  pull_request:
+    paths:
+      - 'viewer/distribution/**'
+      - 'viewer/walkthrough/**'
+      - 'viewer/VERSION'
+      - 'protocol/*walkthrough*'
+      - '.github/workflows/walkthrough-distribution.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test viewer/distribution/check_package.test.cjs
+      - name: Create local preview tarball
+        run: |
+          mkdir -p "$RUNNER_TEMP/walkthrough-dist"
+          node viewer/distribution/build.cjs "$RUNNER_TEMP/walkthrough-dist/package"
+          npm pack "$RUNNER_TEMP/walkthrough-dist/package" --offline --ignore-scripts --pack-destination "$RUNNER_TEMP/walkthrough-dist"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: walkthrough-local-npm-preview
+          path: ${{ runner.temp }}/walkthrough-dist/*.tgz
+          if-no-files-found: error
+          retention-days: 14

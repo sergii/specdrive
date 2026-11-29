@@ -1,0 +1,92 @@
+{
+  "format": "domstride.walkthrough",
+  "schema_version": 1,
+  "guide_id": "find-item",
+  "title": "Find an item",
+  "variants": [
+    {
+      "id": "desktop-png",
+      "application": "desktop",
+      "viewport": {
+        "width": 1024,
+        "height": 720
+      },
+      "source": {
+        "producer": "selenium-fixture",
+        "run_id": "synthetic-desktop"
+      },
+      "steps": [
+        {
+          "id": "01",
+          "semantic_id": "search",
+          "title": "Search",
+          "description": "Find a carrier.",
+          "action": "fill",
+          "evidence": {
+            "kind": "screenshot",
+            "file": "assets/search.png",
+            "size_bytes": 128,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "target": {
+            "kind": "point",
+            "x": 0.5,
+            "y": 0.4
+          }
+        },
+        {
+          "id": "02",
+          "semantic_id": "inspect",
+          "title": "Inspect",
+          "description": "Open the result.",
+          "evidence": null
+        }
+      ]
+    },
+    {
+      "id": "mobile-dom",
+      "application": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "source": {
+        "producer": "node-fixture",
+        "run_id": "synthetic-mobile"
+      },
+      "steps": [
+        {
+          "id": "01",
+          "semantic_id": "open-menu",
+          "title": "Open menu",
+          "description": "Open navigation.",
+          "evidence": null
+        },
+        {
+          "id": "02",
+          "semantic_id": "search",
+          "title": "Search",
+          "description": "Find a carrier.",
+          "action": "fill",
+          "evidence": {
+            "kind": "dom_snapshot",
+            "file": "assets/search-mobile.html",
+            "size_bytes": 256,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          "target": {
+            "kind": "marker",
+            "key": "search-field"
+          }
+        },
+        {
+          "id": "03",
+          "semantic_id": "inspect",
+          "title": "Inspect",
+          "description": "Open the result.",
+          "evidence": null
+        }
+      ]
+    }
+  ]
+}

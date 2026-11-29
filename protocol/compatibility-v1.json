@@ -42,6 +42,16 @@
         1
       ],
       "consumer": "docs export"
+    },
+    {
+      "format": "domstride.walkthrough",
+      "schema_versions": [
+        1
+      ],
+      "consumer": "walkthrough",
+      "schema": "walkthrough-v1.schema.json",
+      "status": "experimental-preview",
+      "scope": "local PNG and restricted inert DOM; no original CSS or video"
     }
   ],
   "policy": {
