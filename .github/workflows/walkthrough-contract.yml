@@ -29,9 +29,12 @@ jobs:
         with:
           ruby-version: '3.3'
       - run: node --test viewer/walkthrough/check_package.test.cjs
+      - run: node --test viewer/walkthrough/check_publish.test.cjs
       - name: Install browser test dependency (not part of player)
         run: |
-          npm install --prefix "$RUNNER_TEMP/walkthrough-browser" --no-save playwright@1.51.1
+          npm install --prefix "$RUNNER_TEMP/walkthrough-browser" --no-save playwright@1.51.1 @mdx-js/mdx@3.1.0
           "$RUNNER_TEMP/walkthrough-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Verify standalone HTML in Chromium
         run: NODE_PATH="$RUNNER_TEMP/walkthrough-browser/node_modules" node viewer/walkthrough/check_browser.cjs
+      - name: Verify published guide and MDX
+        run: NODE_PATH="$RUNNER_TEMP/walkthrough-browser/node_modules" node viewer/walkthrough/check_publish_browser.cjs
