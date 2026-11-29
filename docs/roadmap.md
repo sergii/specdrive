@@ -8,10 +8,10 @@ Ordered work, not a commitment to a release date. Keep related changes in one fu
 | 2 | 007.1 follow-up | Fizzy functional compatibility; investigate direct eval bundler warning and subsequent observed failures | 1/8 original cases verified; resize/editor APIs remain |
 | 3 | 009 | Interactive HTML test reports: suite/scenario navigation, automatic test-framework step and assertion mapping, replay timeline | 009.1 verified (45921278517); 009.2 verified (45921849166); 009.3 verified (45922715942); 009.4 verified (45924024922) |
 | 4 | 010 | Real-browser video recording and shared report integration | 010.1 verified (45924024922); Protocol v1 / standalone Studio verified (45924668233) |
-| 5 | 011 | Performance optimization and benchmarks | Planned |
+| 5 | 011 | Performance optimization and benchmarks | Worker reuse integrated (#26); endurance memory investigation [#39](https://github.com/sergii/specdrive/issues/39) is next engineering priority |
 | 6 | 012 | [Executable Living Documentation](roadmap/batch-012-living-documentation.md) | Reference implementation; CI pending |
-| 7 | 013 | [Rails UI Intelligence: Herb static analysis + runtime evidence](#batch-013-rails-ui-intelligence) | Research backlog; optional, non-blocking |
-| 8 | 014 | [Locator Compatibility & Semantic Target Identity](roadmap/batch-014-locator-compatibility.md) | Phase 1 initial matrix; CI pending |
+| 7 | 013 | [Rails UI Intelligence: Herb static analysis + runtime evidence](#batch-013-rails-ui-intelligence) | Research acceptance complete ([#42](https://github.com/sergii/specdrive/pull/42)); production integration deferred |
+| 8 | 014 | [Locator Compatibility & Semantic Target Identity](roadmap/batch-014-locator-compatibility.md) | Phase 1 and bounded Phase 2.1 integrated (#22, #27); remaining research explicitly open |
 | 9 | 007.2 | Webpack and legacy frontend asset compatibility, informed by local experiment | Deferred to last |
 
 Replay viewer must support viewport left / steps right and steps left / viewport right, without changing the current event or before/after selection. Default viewport left. On narrow screens stack panels in selected order. Selected operation and exact corresponding target must be clearly outlined in green. The preview is reconstructed from saved state and does not execute application scripts or repeat actions. Full visual browser fidelity is not promised. Existing recording is opt-in; raw snapshots and replay reports are sensitive. No automatic publishing or upload.
@@ -32,7 +32,7 @@ The product separation decision below supersedes the original single-product pla
 
 ## BATCH-013: Rails UI Intelligence
 
-Status: Research / planned. No implementation or mandatory dependency approved. Keep the existing browserless runtime, browser parity and fast execution path independent of static analysis.
+Status: scoped research acceptance complete at 6f121de (see [final audit](roadmap/batch-013-final-audit.md)). No production integration or mandatory Herb dependency approved. Historical milestones below describe the original wider research goals; unchecked items are not all delivered. Keep the existing browserless runtime, browser parity and fast execution path independent of static analysis.
 
 Investigate [Herb](https://github.com/marcoroth/herb) ([documentation](https://herb-tools.dev/)) as an optional static HTML/ERB analysis adapter. Combine template AST evidence with Domstride runtime DOM, interaction traces, assertions and executable living documentation. Consider Prism for Ruby expressions and Rails helpers where appropriate; do not execute application code for static discovery.
 
@@ -62,3 +62,9 @@ See [MVP consolidation review](mvp-consolidation.md) and [Petstore performance e
 See [product separation and migration](product-separation.md). Phase 1 introduces compatible public names; independent Viewer extraction, package rename and release are separate review gates.
 
 Developer preview preparation: [Specdrive readiness audit](specdrive-preview-readiness.md). PR #20 merged at 92e493f after 22/23 workflows passed (accepted Fizzy limitation); controlled A/B and Selenium/Cuprite video verification passed. Public release security, dependency and publication approvals remain open. Repository renamed to sergii/specdrive.
+
+## Next engineering priority (2026-11-29)
+
+Do not restart Batch 014: #22 and #27 already integrated its core scoped contracts. Wider accessibility semantics, real Turbo replacement/stale handle edge cases, XPath namespaces and richer privacy-reviewed target metadata remain follow-ups, not completed capabilities. Keep #21 open for those items. Batch 013 research acceptance does not establish its broader original goals; keep #29 open for real ambiguous/failed-click/replacement attribution work.
+
+Prioritize [#39 persistent-worker memory investigation](https://github.com/sergii/specdrive/issues/39) under Batch 011 instead of adding new Viewer features. The original 10k TestBench run on 0eb37b1 passed but RSS rose materially. [Specdrive #43](https://github.com/sergii/specdrive/pull/43) is an existing diagnostic-only draft; do not duplicate or merge prematurely. [TestBench #29](https://github.com/sergii/testbench/pull/29) merged after paired 1k diagnostic runs; [TestBench #31](https://github.com/sergii/testbench/pull/31) is running matched natural/forced GC 10k on experimental pin 04b4db4, not current main. Review both arms, exact workload and PID, throughput and memory/retention evidence; then reproduce on current main or a precisely rebased diagnostic candidate. RSS alone is not evidence of a leak. No automatic GC, worker recycling, default changes or public release without separate measured decision. Keep compatibility and Fast Mode regression gates. After investigation, decide whether to implement a targeted fix or document a bounded behavior/mitigation. No new batch number needed.

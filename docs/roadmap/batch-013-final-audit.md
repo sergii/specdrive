@@ -1,6 +1,6 @@
 # Batch 013 - Final research acceptance audit
 
-Status: implemented; final release-style CI pending. This is a local research preview, not a release.
+Status: scoped research acceptance complete. PR #42 merged at 6f121de. This is a local research preview, not a release.
 
 ## Scope verified before final audit
 
@@ -20,3 +20,7 @@ Label ci:release on #42; require final head focused workflows, core regression, 
 Single synthetic button checkpoint is not full application coverage. Attribution and input digests are not authenticated. Replay links represent single verified events, not a full timeline or browser fidelity. Requirement variants are supplied, model responses and reviewer decisions simulated; no live LLM evaluation, semantic dedup, signed approval, executable test generation, production privacy or general Rails app integration. End review intent at accept_for_implementation; no automated test creation or suppression.
 
 Do not automatically extend this research batch after the final audit.
+
+## Final result (2026-11-29)
+
+Tested head 51d99d0: first full audit 25/26 workflows passed; repeat after marking ready also 25/26. Sole failure in both: known Fizzy navigation/lightbox ResizeObserver, lightbox setValidity, create_card ambiguous Add a card; join_account passed. [First A/B](https://github.com/sergii/specdrive/actions/runs/46209959448): jsdom 0.9933790183, jsdom31 1.0026483043. [Repeat A/B](https://github.com/sergii/specdrive/actions/runs/46211669288): jsdom 1.0016573989, jsdom31 1.0010215724. These compare current PR base to head; no material regression evidenced for this workload, not a general SLA. Package/lock parity passed. [Rails chain](https://github.com/sergii/specdrive/actions/runs/46209959491) and [isolated coverage Viewer](https://github.com/sergii/specdrive/actions/runs/46209959417) passed on final head. Cumulative 55 files, no core/runtime/public protocol/dependency delta. Merge tree equals tested head (zero changed files). Five subsequent push workflows on merge SHA 6f121de also passed: [CI and benchmark](https://github.com/sergii/specdrive/actions/runs/46211675047), [Capybara/Cuprite](https://github.com/sergii/specdrive/actions/runs/46211675063), [rails-jsdom comparison](https://github.com/sergii/specdrive/actions/runs/46211675066), [Rails/browser parity](https://github.com/sergii/specdrive/actions/runs/46211675069), and [profiler/engine comparison](https://github.com/sergii/specdrive/actions/runs/46211675078). This is a focused push matrix, not a new full release audit. [PR #42](https://github.com/sergii/specdrive/pull/42) contains final evidence. No publication or version bump. Wider research gaps in #29 remain open.

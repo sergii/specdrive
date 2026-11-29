@@ -1,6 +1,6 @@
 # Batch 014 - Locator Compatibility & Semantic Target Identity
 
-Tracking: [#21](https://github.com/sergii/specdrive/issues/21). Phase 1 integrated in main at 04b6515; Phase 2 bounded target metadata candidate below. Final integration CI remains pending.
+Tracking: [#21](https://github.com/sergii/specdrive/issues/21). Phase 1 integrated at 04b6515 (#22); bounded Phase 2.1 integrated at 11d5562 (#27). Scoped implementation verified; wider follow-ups remain open.
 
 ## Phase 1: shared contract
 
@@ -120,3 +120,7 @@ Main advanced to 18e9d675 (PR #26 automatic persistent Node worker reuse). Compa
 ### Combined persistent-worker audit and multipart baseline
 
 [Audit 46099959932](https://github.com/sergii/specdrive/actions/runs/46099959932) passed on fed67e8 against 18e9d675. All 1200 measured scenarios; paired median ratios jsdom 0.9861397097 (-1.39%), jsdom31 1.0005903713 (+0.06%), Happy DOM 0.9942735443 (-0.57%). All six focused workflows succeeded. Main subsequently merged PR #25 at 0eb37b1; three changed files (Capybara adapter, forms runtime, multipart contract) do not overlap the semantic-target diff. Merge current main into the feature branch preserving both parents and copy those three files exactly. Revalidate the combined revision; prior audits are workload-specific evidence, not a guarantee of zero overhead. No new feature changes.
+
+## Current acceptance status (2026-11-29)
+
+PR #22 merged at 04b6515: production optional Happy DOM XPath adapter and five-driver contract. PR #27 merged at 11d5562: bounded semantic target metadata, legacy compatibility and offline Viewer phase switching. [Final #27 audit](https://github.com/sergii/specdrive/actions/runs/46100642231): 1200 measured CSS-based scenarios, median paired head/base jsdom 0.9907186618, jsdom31 0.9964990863, Happy DOM 1.0073731526. Recording-enabled and XPath-specific overhead not established by that benchmark. Latest Batch 013 final locator workflow [46211669525](https://github.com/sergii/specdrive/actions/runs/46211669525): all five engine jobs successful. Keep the historical experiment sections above as evidence, not current pending status. No restart of completed Phase 1/2.1; #21 remains open for broader duplicate-ID/stale raw handle/real Turbo replacement cases, accessible-name and role research, XPath namespace/security review, and any richer privacy-reviewed metadata. No full accessibility parity or default engine change. Prioritize existing #39 memory investigation under Batch 011 before extending locator research.
