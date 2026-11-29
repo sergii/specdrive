@@ -23,13 +23,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache: false
+      - uses: actions/checkout@v4
+        with:
+          repository: evanw/esbuild
+          ref: 609683d892977362a0f99026cb74b96263d728a9
+          path: upstream-esbuild
+          persist-credentials: false
       - name: Compare exact registry binaries and scan findings
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/esbuild-evidence"
           mkdir -p "$out"
           export GOBIN="$RUNNER_TEMP/esbuild-audit-tools"
-          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
           npm view "esbuild@$CANDIDATE" version engines dist.integrity --json
           for arm in base candidate; do
             dir="$RUNNER_TEMP/esbuild-$arm"
@@ -46,12 +56,33 @@ jobs:
               cp package-lock.json "$out/$arm-lock.json"
               cp package.json "$out/$arm-package.json"
               binary=node_modules/@esbuild/linux-x64/bin/esbuild
-              go version -m "$binary" | tee "$out/$arm-build-info.txt"
               sha256sum "$binary" > "$out/$arm-binary.sha256"
-              "$GOBIN/govulncheck" -mode binary -json "$binary" > "$out/$arm-go.json"
+              readelf -SW "$binary" > "$out/$arm-sections.txt"
+              if [[ "$arm" == candidate ]]; then
+                expected=$(node -p 'require(process.env.GITHUB_WORKSPACE+"/upstream-esbuild/npm/esbuild/package.json")["esbuild.binaryHashes"]["@esbuild/linux-x64/bin/esbuild"]')
+                printf '%s  %s\n' "$expected" "$binary" | sha256sum -c -
+              fi
+              if go version -m "$binary" > "$out/$arm-build-info.txt" 2>&1; then
+                "$GOBIN/govulncheck" -mode binary -json "$binary" > "$out/$arm-go.json"
+              elif [[ "$arm" == candidate ]] && grep -q 'not a Go executable' "$out/$arm-build-info.txt"; then
+                echo 'Registry binary scan unavailable' | tee "$out/candidate-scan-unavailable.txt"
+              else
+                cat "$out/$arm-build-info.txt"
+                exit 1
+              fi
+              cat "$out/$arm-build-info.txt"
               npm audit --omit=dev --json > "$out/$arm-npm-audit.json"
             )
           done
+          (
+            cd "$GITHUB_WORKSPACE/upstream-esbuild"
+            test "$(git rev-parse HEAD)" = 609683d892977362a0f99026cb74b96263d728a9
+            test "$(cat go.version)" = 1.26.5
+            GOTOOLCHAIN=go1.26.5 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$out/candidate-rebuilt" ./cmd/esbuild
+          )
+          go version -m "$out/candidate-rebuilt" | tee "$out/candidate-rebuilt-build-info.txt"
+          "$GOBIN/govulncheck" -mode binary -json "$out/candidate-rebuilt" > "$out/candidate-rebuilt-go.json"
+          rm "$out/candidate-rebuilt"
           python3 - "$out" <<'PY'
           import json, sys
           from pathlib import Path
@@ -68,10 +99,17 @@ jobs:
               if not any("config" in row for row in rows):
                   raise RuntimeError("Missing scan config")
               return {row["finding"]["osv"] for row in rows if "finding" in row}
-          base, candidate = findings("base"), findings("candidate")
-          report = {"base_count": len(base), "candidate_count": len(candidate),
-                    "removed": sorted(base-candidate), "introduced": sorted(candidate-base),
-                    "remaining": sorted(base & candidate)}
+          base = findings("base")
+          rebuilt = findings("candidate-rebuilt")
+          candidate = findings("candidate") if (root / "candidate-go.json").exists() else None
+          report = {"base_registry_count": len(base),
+                    "candidate_registry_count": None if candidate is None else len(candidate),
+                    "candidate_registry_scan_status": "unavailable" if candidate is None else "scanned",
+                    "candidate_rebuilt_count": len(rebuilt),
+                    "rebuilt_vs_base_removed": sorted(base-rebuilt),
+                    "rebuilt_vs_base_introduced": sorted(rebuilt-base),
+                    "rebuilt_vs_base_remaining": sorted(base & rebuilt),
+                    "scope": "rebuilt binary is not the exact registry artifact"}
           (root / "comparison.json").write_text(json.dumps(report, indent=2))
           print(json.dumps(report, indent=2))
           PY
