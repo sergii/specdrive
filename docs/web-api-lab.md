@@ -99,3 +99,20 @@ controlled prototype, not a universal browser implementation. Do not use
 it to bypass failing real-app assertions. If proxy behavior changes
 application semantics, prefer a narrow engine-level adapter or explicit
 real-browser execution. No production defaults or Fizzy harness changes.
+
+## EXP-03 observed results and worker experiment
+
+Run 46215154188 passed all 36 prototype/reference contracts. Native
+engines retain the original capability matrix. Core, Studio and XPath
+integration passed. Artifact 15291900408 holds both reports.
+
+The prototype is now shared with the worker only under the experimental
+form_profile: "face-proxy" (SPECDRIVE_FORM_PROFILE), default off.
+The laboratory probes the same module. A worker smoke test verifies
+invalid submission, valid serialization and document replacement.
+The experiment-only Fizzy workflow adds this profile on top of the
+already tested combined observer configuration. No ordinary Fizzy
+workflow or upstream test changes. Actual application parity remains
+unverified. The proxy model remains experimental: observable added
+nodes, retained record references until document disposal, incomplete
+FACE lifecycle and validation UI. No production readiness claim.

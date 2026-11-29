@@ -6,6 +6,9 @@ on:
       - '.github/workflows/fizzy-observer-experiment.yml'
       - 'examples/real_apps/fizzy_functional.rb'
       - 'runtime/observers.cjs'
+      - 'runtime/element_internals.cjs'
+      - 'runtime/worker.cjs'
+      - 'lib/domstride/configuration.rb'
       - 'lib/domstride.rb'
 concurrency:
   group: fizzy-observer-experiment-${{ github.ref }}
@@ -34,6 +37,7 @@ jobs:
       CI_PROGRESS_BAR: '0'
       DOMSTRIDE_PERFORMANCE_PROFILE: compatible
       FIZZY_EXPERIMENT_OBSERVER_PROFILE: logical-visible-manual-resize
+      FIZZY_EXPERIMENT_FORM_PROFILE: face-proxy
     steps:
       - uses: actions/checkout@v5
         with:

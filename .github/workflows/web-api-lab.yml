@@ -6,6 +6,7 @@ on:
       - 'examples/web_api_lab/**'
       - '.github/workflows/web-api-lab.yml'
       - 'package.json'
+      - 'runtime/element_internals.cjs'
   workflow_dispatch:
 permissions:
   contents: read

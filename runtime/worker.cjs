@@ -265,6 +265,9 @@ function prepareWindow(win, bridge, state) {
     if (state.websocketUrl && typeof win.WebSocket !== "function") throw new Error("UNSUPPORTED_WEBSOCKET_ENGINE");
     if (typeof win.WebSocket === "function") installWebSocket(win, state);
   }
+  if (state.formProfile === "face-proxy") {
+    state.disposeFormProfile = require("./element_internals.cjs").installFormInternalsPrototype(win);
+  }
   if (state.mode === "virtual") state.clock = new VirtualClock(win, state.epoch);
   if (state.observerProfile !== "off" && state.observerProfile) installObservers(win, state);
   // Observe before application scripts, including parser-time DOM changes.
@@ -528,6 +531,7 @@ async function execute(message) {
     if (pending.size || pageState?.fetches || confirmScope) throw new Error("UNSAFE_WORKER_RESET: outstanding work");
     if (window) {
       pageState.disposed = true;
+      pageState.disposeFormProfile?.();
       pageState.closeSockets?.();
       pageState.observer?.disconnect();
       pageState.clock?.timers.clear();
@@ -579,7 +583,7 @@ async function execute(message) {
     }
     mark("mount.close_previous");
     handles.clear(); identities = new WeakMap();
-    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, fetches: 0, activity: 0 };
+    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, fetches: 0, activity: 0 };
     window = createWindow(prepared.html, message.url || "https://example.test/", message.bridge, prepared.compiled, pageState);
     mark("mount.create_window");
     if (moduleCode) {
