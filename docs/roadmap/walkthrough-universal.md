@@ -9,9 +9,9 @@ Status labels: verified = observed scoped evidence; existing = implementation av
 | ID | Status | Scope / acceptance |
 |---|---|---|
 | W0 | Verified | Pet Store dual-mode PoC, same four checkpoints, two successful CI jobs and manual maintainer playback; see research log |
-| W1 | Implemented, verification pending | Contextual floating tooltip, configurable hotspot style, viewport-aware placement, both renderers; test navigation, bounds and reduced motion |
-| W2 | Scoped implementation, verification pending | Guided cursor, typing, click and scroll animations; recorded or clearly derived, preserve exact state and skip/restart behavior |
-| W3 | Planned | Smooth transitions, DOM state changes, zoom/pan; full snapshots first, incremental diff only if beneficial |
+| W1 | Verified | Contextual floating tooltip, configurable hotspot style, viewport-aware placement, both renderers; test navigation, bounds and reduced motion |
+| W2 | Verified (scoped) | Guided cursor, typing, click and scroll animations; recorded or clearly derived, preserve exact state and skip/restart behavior |
+| W3 | First slice implemented, verification pending | Smooth transitions, DOM state changes, zoom/pan; full snapshots first, incremental diff only if beneficial |
 | W4 | Planned | Desktop/tablet/mobile, orientation and responsive layout, keyboard and accessibility review; theme experiments as separate opt-in |
 | W5 | Planned | Same-state visual comparison, size, capture/build/playback overhead and speed across DOM, screenshot and optional video; raw samples and limitations |
 | W6 | Planned | Universal standalone player and embed contract, no Ruby runtime to view; consolidate shared UI, candidate Web Component |
@@ -57,3 +57,5 @@ Previous mapping: P0-P5 map W0-W5; P6 maps A1/W6; P7 maps W7; P8 maps A3-A4; P9 
 - 2026-11-29: W1 first run failed during HTML generation due to ERB partial path resolution; builders now pass explicit template directory. W2 first slice added derived cursor/ripple, snapshot-based search typing in DOM, cancellation, skip and reduced-motion checks. Animated scrolling remains open. [Pet Store CI #24](https://github.com/sergii/petstore/actions/runs/46265861229) queued at review, not verified. No product/repo split or release.
 
 - 2026-11-29: W2 guided DOM scrolling implemented; screenshot mode deliberately does not synthesize unseen pixels. CI #24 and #28 screenshot paths passed; DOM capture/build passed but tooltip check failed after resize. Isolated Chromium reproduction identified stale-offset shrink-to-fit (38 x 1173 px before, 270 x 76 px after). Explicit responsive width and reset-before-measurement added with stale-position regression checks in both modes. [CI #31](https://github.com/sergii/petstore/actions/runs/46267427153) queued at review. W1/W2 acceptance and W3 remain gated on full verification.
+
+- 2026-11-29: [Pet Store CI #32](https://github.com/sergii/petstore/actions/runs/46267472792) passed both renderer jobs at 596f3a2. W1 verified and W2 scoped cursor/ripple, synthetic search typing, cancellation, reduced motion and DOM scroll verified. Screenshot ZIP 358009 bytes; DOM ZIP 9027 bytes. W3 shared 240 ms incoming-frame fade implemented and browser checks added; verification pending, DOM diff and zoom/pan still open. No product split or release.
