@@ -3,7 +3,9 @@ const fs=require("node:fs");
 const path=require("node:path");
 const crypto=require("node:crypto");
 const {TextDecoder}=require("node:util");
-const {validateWalkthrough}=require("../../protocol/validate_walkthrough.cjs");
+const localProtocol=path.join(__dirname,"../protocol/validate_walkthrough.cjs");
+const sourceProtocol=path.join(__dirname,"../../protocol/validate_walkthrough.cjs");
+const {validateWalkthrough}=require(fs.existsSync(localProtocol)?localProtocol:sourceProtocol);
 const utf8=bytes=>new TextDecoder("utf-8",{fatal:true}).decode(bytes);
 function readRegular(file,limit){
   const info=fs.lstatSync(file);
