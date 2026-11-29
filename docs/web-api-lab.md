@@ -65,3 +65,37 @@ remains a failed job. Raw results identify the selected profile.
 The isolated workflow runs only on the experimental PR branch and
 relevant changes. It does not require ci:full or run release benchmarks.
 Results are pending. No engine or CSA PR merge.
+
+## EXP-02 application result
+
+Run 46214068339 removed the ResizeObserver ReferenceError from the
+reported navigation and lightbox errors. Navigation now reports
+setFormValue missing; lightbox reports setFormValue/setValidity missing.
+Create card still fails with two visible Add a card matches, and join
+account still passes with matching assertions. The strict suite remains
+1/8. This is blocker isolation, not an improvement in passed case count.
+
+## EXP-03 FACE proxy prototype
+
+This is deliberately isolated under examples/web_api_lab, NOT the
+runtime worker. It maps a scalar submission value to a native hidden
+input, and uses a separate unnamed native text input for constraint
+validation. This provides real FormData entries and native invalid-form
+blocking rather than no-op methods. The original jsdom internals object
+gets scoped methods and validity state. The same twelve contracts run
+on Chromium and both patched jsdom versions: owner, validity, required
+message, invalid event, scalar/null serialization and order, shared
+names, requestSubmit and button activation, disabled control, removal,
+external owner and native validation. All three must pass before
+considering worker integration.
+
+Known limitations: proxy nodes are observable in DOM, selectors, form.elements
+and mutation observers; this can affect Turbo morph and ordering.
+No full FACE lifecycle (reset/restore, disabled/associated callbacks),
+custom states, File/FormData-valued controls, focus/UI validation,
+shadow form ownership, full readonly semantics or exact event retargeting.
+Non-string and distinct restore-state inputs explicitly fail. This is a
+controlled prototype, not a universal browser implementation. Do not use
+it to bypass failing real-app assertions. If proxy behavior changes
+application semantics, prefer a narrow engine-level adapter or explicit
+real-browser execution. No production defaults or Fizzy harness changes.

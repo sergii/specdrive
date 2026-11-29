@@ -28,6 +28,8 @@ jobs:
       - run: npx playwright install chromium
       - name: Run the same contracts on four engines
         run: node examples/web_api_lab/probe.cjs
+      - name: FACE compatibility prototype contracts
+        run: node examples/web_api_lab/face_probe.cjs
       - uses: actions/upload-artifact@v6
         if: always()
         with:
