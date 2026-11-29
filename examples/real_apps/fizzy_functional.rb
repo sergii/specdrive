@@ -13,6 +13,8 @@ CASES = {
 group, output = ARGV
 observer_profile = ENV.fetch("FIZZY_EXPERIMENT_OBSERVER_PROFILE", "logical-visible")
 form_profile = ENV.fetch("FIZZY_EXPERIMENT_FORM_PROFILE", "off")
+stylesheet_profile = ENV.fetch("FIZZY_EXPERIMENT_STYLESHEET_PROFILE", "off")
+abort "Unknown Fizzy stylesheet experiment" unless %w[off desktop-linked].include?(stylesheet_profile)
 dom_profile = ENV.fetch("FIZZY_EXPERIMENT_DOM_PROFILE", "logical")
 abort "Unknown Fizzy DOM experiment" unless %w[logical logical-element-scroll].include?(dom_profile)
 abort "Unknown Fizzy form experiment" unless %w[off face-proxy].include?(form_profile)
@@ -28,7 +30,7 @@ test_digest = Digest::SHA256.file(spec.fetch(:file)).hexdigest
 result = { app: "fizzy", revision: REVISION, group: group, selected: spec,
            test_sha256: test_digest, baseline_mode: "fresh_browser_per_test",
            candidate_mode: "functional_only", candidate_trusted_types_inventory: "not_measured",
-           candidate_asset_warnings: "direct-eval", candidate_media_profile: "static-desktop", candidate_dom_profile: dom_profile,
+           candidate_asset_warnings: "direct-eval", candidate_stylesheet_profile: stylesheet_profile, candidate_media_profile: "static-desktop", candidate_dom_profile: dom_profile,
            candidate_cable: "real_rails_same_process_async_adapter", candidate_observer_profile: observer_profile, candidate_form_profile: form_profile,
            phases: {} }
 save = -> { File.write(File.join(output, "result.json"), JSON.pretty_generate(result)) }
@@ -96,7 +98,7 @@ begin
         RUBY
         File.binwrite(helper, patched)
         result[:phases][:candidate] = run_phase(output, "candidate", command,
-          env: { "DOMSTRIDE_ASSETS" => "bundle", "DOMSTRIDE_ASSET_WARNINGS" => "direct-eval", "DOMSTRIDE_MEDIA_PROFILE" => "static-desktop", "SPECDRIVE_DOM_PROFILE" => dom_profile, "DOMSTRIDE_OBSERVER_PROFILE" => observer_profile, "SPECDRIVE_FORM_PROFILE" => form_profile, "DOMSTRIDE_PERFORMANCE_PROFILE" => "compatible" })
+          env: { "DOMSTRIDE_ASSETS" => "bundle", "DOMSTRIDE_ASSET_WARNINGS" => "direct-eval", "SPECDRIVE_STYLESHEET_PROFILE" => stylesheet_profile, "DOMSTRIDE_MEDIA_PROFILE" => "static-desktop", "SPECDRIVE_DOM_PROFILE" => dom_profile, "DOMSTRIDE_OBSERVER_PROFILE" => observer_profile, "SPECDRIVE_FORM_PROFILE" => form_profile, "DOMSTRIDE_PERFORMANCE_PROFILE" => "compatible" })
         reference = result[:phases][:browser][:test_summary]
         candidate = result[:phases][:candidate]
         result[:status] = if passed?(candidate, spec.fetch(:expected)) &&

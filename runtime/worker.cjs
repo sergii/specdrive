@@ -569,7 +569,7 @@ async function execute(message) {
         const reply = await rackRequest(url, "GET");
         if (typeof reply.websocket_cookie === "string") websocketCookie = reply.websocket_cookie;
         return reply;
-      }, message.asset_warnings, commandPhases, assetParser, assetVirtualConsole);
+      }, message.asset_warnings, commandPhases, assetParser, assetVirtualConsole, message.stylesheet_profile);
       prepared.html = resolved.html;
       moduleCode = resolved.moduleCode;
       importmapOutcome = resolved.importmapCache;

@@ -196,3 +196,30 @@ handles one ordinary same-origin stylesheet with no import, special
 attributes or redirects. It is not a real Rack integration yet,
 does not change the runtime, and does not claim real CSS layout,
 responsive parity or support for the full Fizzy stylesheet.
+
+## EXP-04 observed result and EXP-04.1 desktop Rack loading
+
+Run 46217218786: Chromium desktop column/mobile top; existing loader
+has zero sheets and both buttons visible at either width. Inline and
+prototype CSS each load one sheet and select column in both widths.
+The prototype made one CSS request; the existing loader made none.
+Native jsdom31 CSS media behavior did not track the changed innerWidth.
+Desktop fixture parity only; mobile remains different.
+
+EXP-04.1 adds the explicit stylesheet_profile "desktop-linked"
+(SPECDRIVE_STYLESHEET_PROFILE), off by default and restricted to
+Node/jsdom31, assets bundle, static-desktop media and Rack. Prefetch
+initial linked stylesheets and same-origin CSS imports through the
+existing Rack request callback; esbuild bundles nested @import layer
+rules. CSS url() resources are not fetched or rendered. Keep link
+identity and insert a projected style adjacent to it. The original
+link is inert in the browserless worker. No dynamic stylesheet loading,
+full Turbo head lifecycle, responsive changes, physical layout or CSP
+parity. Native jsdom CSS evaluation is not guaranteed to match the
+static matchMedia profile for arbitrary expressions. Reject special
+links, cross-origin CSS, redirects, bad MIME, build warnings, and
+bounded graph/output overflow. Do not suppress parser/runtime errors.
+The reduced Rack fixture verifies import layer, visibility, original
+link and actual request sequence; negative MIME/default-off checks.
+The experimental Fizzy workflow opts in; ordinary Fizzy is unchanged.
+No upstream test changes; no full app claim until CI.
