@@ -22,3 +22,9 @@ esbuild 0.25.12 is MIT; its [go.mod](https://github.com/evanw/esbuild/blob/v0.25
 ## Release boundary
 
 For the initial source gem, continue dependency installation through upstream package managers; do not package caches, native executables or installed dependency trees. A standalone/offline distribution or container image must receive its own platform-specific inventory, notices/source obligations review and native advisory assessment. The current npm/Ruby advisory evidence does not cover every native library or platform. This PR adds Linux x64 evidence only, not a cross-platform certification. Maintainer must review final release contents and approve publication separately.
+
+## Native security screening (2026-11-29)
+
+Observed Linux binary metadata from run 46223473118: Go 1.23.12, linux/amd64, CGO disabled, upstream revision 208f539945b145e7c9d6d844290f81c3fe5af320, clean build metadata. Nokogiri reports compiled and loaded libxml2 2.13.9 and libxslt 1.1.43, zlib 1.3.1 and libgumbo 1.0.0-nokogiri. The Go binary is now screened with pinned govulncheck against the Go vulnerability database; raw results are evidence, not proof of call reachability or exploitability. See https://go.dev/doc/security/vuln/ and https://esbuild.github.io/faq/ for scanner limitations and upstream compatibility policy.
+
+Recent distro libxml2 fixes (https://ubuntu.com/security/notices/USN-8787-1) establish the need to review bundled patches and actual affected code; distro package findings cannot be attributed mechanically to Nokogiri. C library advisory applicability and any Go findings remain open for release review. No claim of zero native vulnerabilities. Do not change native binaries manually or waive findings solely on the trusted-code boundary.

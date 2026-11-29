@@ -45,6 +45,32 @@ jobs:
           sha256sum "$binary" > "$out/esbuild-binary.sha256"
           file "$binary" > "$out/esbuild-binary-type.txt"
           go version -m "$binary" | tee "$out/esbuild-go-build-info.txt"
+      - name: Scan installed esbuild binary using Go vulnerability database
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/license-evidence"
+          export GEM_HOME="$RUNNER_TEMP/license-gems" GEM_PATH="$RUNNER_TEMP/license-gems"
+          export SPECDRIVE_RUNTIME_HOME="$RUNNER_TEMP/license-runtime"
+          runtime=$(ruby -rspecdrive -e 'puts Specdrive::Runtime.cache_path')
+          export GOBIN="$RUNNER_TEMP/native-audit-tools"
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          "$GOBIN/govulncheck" -mode binary -json "$runtime/node_modules/@esbuild/linux-x64/bin/esbuild" > "$out/esbuild-go-advisories.json"
+          python3 - "$out/esbuild-go-advisories.json" <<'PY'
+          import json, sys
+          raw = open(sys.argv[1]).read()
+          decoder = json.JSONDecoder()
+          messages = []
+          while raw.strip():
+              raw = raw.lstrip()
+              obj, end = decoder.raw_decode(raw)
+              messages.append(obj)
+              raw = raw[end:]
+          if not any("config" in m for m in messages):
+              raise SystemExit("Missing govulncheck configuration")
+          findings = sorted({m["finding"]["osv"] for m in messages if "finding" in m})
+          print(json.dumps({"binary_scan_findings": findings, "count": len(findings),
+                            "scope": "binary symbols/modules, not proven call reachability"}, indent=2))
+          PY
       - name: Query RubyGems advisories for installed versions
         run: |
           out="$RUNNER_TEMP/license-evidence"
