@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'viewer/walkthrough/**'
+      - 'viewer/build.rb'
+      - 'viewer/bin/viewer'
+      - 'protocol/compatibility-v1.json'
       - 'protocol/walkthrough-v1.schema.json'
       - 'protocol/validate_walkthrough.cjs'
       - 'protocol/check_walkthrough.test.cjs'
@@ -22,6 +25,10 @@ jobs:
           node-version: '22'
       - run: node --test protocol/check_walkthrough.test.cjs
       - run: node --test viewer/walkthrough/check_player.test.cjs
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - run: node --test viewer/walkthrough/check_package.test.cjs
       - name: Install browser test dependency (not part of player)
         run: |
           npm install --prefix "$RUNNER_TEMP/walkthrough-browser" --no-save playwright@1.51.1
