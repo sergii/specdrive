@@ -25,3 +25,13 @@
 - P5: end-to-end negative privacy corpus and release decision, including capture/bundle/HTML/MDX/inventory and failure paths. Only then evaluate broader sharing; production use remains blocked pending explicit policy and security review.
 
 P1 is metadata minimization, not a general redactor. Known titles, descriptions, IDs, source fields, DOM text and raw HTML, and all PNG bytes can still carry secrets. Do not use real production evidence. No capture change, wire format change, new dependency, automatic deployment or stable release. Local player intentionally retains its original fidelity and metadata. This stage does not modify existing bundles or delete prior CI artifacts.
+
+## P2 first implementation: opt-in derived bundle
+
+P1 passed all nine applicable workflows on 0611b59 ([contract CI](https://github.com/sergii/specdrive/actions/runs/46320141873)). P2 adds the source-checkout preparation command using parse5 7.3.0, separately installed from the zero-dependency Viewer runtime:
+
+    npm install --prefix /tmp/walkthrough-privacy --ignore-scripts --no-save parse5@7.3.0
+    NODE_PATH=/tmp/walkthrough-privacy/node_modules node examples/walkthrough/prepare_dom.cjs BUNDLE NEW_BUNDLE [EXACT_TEXT_ALLOWLIST_JSON]
+    node viewer/walkthrough/publish.cjs --reviewed-synthetic NEW_BUNDLE NEW_PUBLICATION
+
+The optional allowlist is a JSON array of exact decoded text-node strings explicitly reviewed by the operator. Default: redact non-whitespace text; redact all supported input values; remove password/unsupported inputs, hidden/aria-hidden/private/style-bearing subtrees, unsupported nodes, comments and all original attributes except the restricted input type. Only the surviving intended marker is rewritten to a fixed marker. Missing target is omitted; ambiguous surviving targets fail. No regex HTML parsing. Derived DOM has its own byte count/hash and declared source hash/policy. Publication preserves only the bounded derivation declaration; it is not authenticated proof that the tool actually ran. Original bundle remains untouched; screenshot bytes pass through unchanged and still require independent review. Metadata fields can still carry private text. Original synthetic publisher remains available and does not require preparation. No production redaction promise, no CSS/visual fidelity claim, no automatic PII classification, no final dependency lock for the optional parser yet. P2 byte-level canary CI pending; capture-time controls and screenshot masking remain next work.
