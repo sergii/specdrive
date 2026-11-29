@@ -170,3 +170,29 @@ explicitly unsupported. Tests exercise root/window aliases with and
 without Rack bridge and document replacement. Still no physical range,
 geometry, animation or layout parity. No upstream assertion changes.
 CI pending.
+
+## EXP-03.3 application results
+
+Run 46216501848: 109 tests, 584 assertions, zero failures/errors/skips.
+Run 46216501855: Navigation 5/5 (16 assertions), Lightbox 1/1
+(2 assertions), Join account 1/1 (4 assertions), matching Chrome.
+Create card remains ambiguous (2 visible Add a card matches).
+Seven of eight original selected cases now pass; no full app parity.
+
+## EXP-04 CSS asset loading experiment
+
+The pinned Fizzy board renders the same add-card partial both directly
+under cards_container and inside the Maybe column. card-columns.css
+hides one or the other with nested @media rules inside @layer components.
+The existing prepareAssets discovers JavaScript only, not stylesheets.
+Test the actual reduced nested selector structure in Chromium over HTTP
+and jsdom31 in three configurations: existing asset loader, inline CSS,
+and isolated CSS prefetch/inline prototype using the same Rack response
+shape. Both desktop (1200px) and mobile (390px) are measured. Save
+computed display/visibility chains, sheet counts, viewport and request
+counts. Chromium and evidence completeness are strict; candidate
+differences are observations, not compatibility success. The prototype
+handles one ordinary same-origin stylesheet with no import, special
+attributes or redirects. It is not a real Rack integration yet,
+does not change the runtime, and does not claim real CSS layout,
+responsive parity or support for the full Fizzy stylesheet.
