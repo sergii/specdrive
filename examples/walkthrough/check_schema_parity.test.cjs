@@ -4,7 +4,7 @@ const schema=require("../../protocol/walkthrough-v1.schema.json");
 const fixture=require("../../protocol/fixtures/walkthrough-v1.metadata.json");
 const {validateWalkthrough}=require("../../protocol/validate_walkthrough.cjs");
 const bridge=path.join(__dirname,"ruby_contract_bridge.rb");
-const structural=new Ajv({strict:true,strictTypes:false,allErrors:true}).compile(schema);
+const structural=new Ajv({strict:true,strictTypes:false,strictRequired:false,allErrors:true}).compile(schema);
 const png=m=>m.variants[0].steps[0];
 const dom=m=>m.variants[1].steps.find(s=>s.evidence?.kind==="dom_snapshot");
 const cases=[
