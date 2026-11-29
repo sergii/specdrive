@@ -1,0 +1,119 @@
+{
+  "format": "walkthrough.metadata-conformance",
+  "schema_version": 1,
+  "base": "walkthrough-v1.metadata.json",
+  "cases": [
+    {
+      "id": "baseline",
+      "accept": true,
+      "edits": []
+    },
+    {
+      "id": "unknown-additive",
+      "accept": true,
+      "edits": [
+        {
+          "path": [
+            "future"
+          ],
+          "value": {
+            "note": "extension"
+          }
+        }
+      ]
+    },
+    {
+      "id": "unknown-version",
+      "accept": false,
+      "edits": [
+        {
+          "path": [
+            "schema_version"
+          ],
+          "value": 2
+        }
+      ]
+    },
+    {
+      "id": "duplicate-variant",
+      "accept": false,
+      "edits": [
+        {
+          "path": [
+            "variants",
+            1,
+            "id"
+          ],
+          "value": "desktop-png"
+        }
+      ]
+    },
+    {
+      "id": "unsafe-path",
+      "accept": false,
+      "edits": [
+        {
+          "path": [
+            "variants",
+            0,
+            "steps",
+            0,
+            "evidence",
+            "file"
+          ],
+          "value": "assets/../frame.png"
+        }
+      ]
+    },
+    {
+      "id": "dom-size-limit",
+      "accept": false,
+      "edits": [
+        {
+          "path": [
+            "variants",
+            1,
+            "steps",
+            1,
+            "evidence",
+            "size_bytes"
+          ],
+          "value": 262145
+        }
+      ]
+    },
+    {
+      "id": "missing-evidence-target",
+      "accept": false,
+      "edits": [
+        {
+          "path": [
+            "variants",
+            0,
+            "steps",
+            0,
+            "evidence"
+          ],
+          "value": null
+        }
+      ]
+    },
+    {
+      "id": "unsafe-number",
+      "accept": false,
+      "edits": [
+        {
+          "path": [
+            "future"
+          ],
+          "value": 9007199254740992
+        }
+      ]
+    },
+    {
+      "id": "duplicate-json-key",
+      "accept": false,
+      "raw_append": "\"schema_version\":1"
+    }
+  ]
+}
