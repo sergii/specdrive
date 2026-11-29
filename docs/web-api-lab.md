@@ -343,3 +343,25 @@ versions. The layout contract and default-off behavior are unchanged.
 No Fizzy test changes. Core and Fizzy rerun on this commit; whether
 missing Range geometry resolves the original Lexical failure remains
 unverified until candidate execution reaches the editor again.
+
+## EXP-04.5a verified and EXP-05 paired benchmark
+
+Commit b054463: Core 46221802112 passes 119 tests / 1033 assertions.
+Fizzy 46221802163 passes all eight original selected tests / 24 assertions
+in both engines. Create card shows the expected heading and persists one
+published card with matching title and description. No original test file
+changes; helper restored; Trusted Types inventory is not measured in the
+candidate. All six executed workflows passed. This is functional subset
+compatibility, not full Fizzy, browser layout or security parity.
+
+The discovery elapsed times (including fresh Rails process startup) are
+browser/candidate seconds: join 12.994/5.905; create 14.776/14.630;
+navigation 24.135/36.214; lightbox 12.479/7.580. Single samples with
+fixed browser-first ordering and create diagnostics are not a benchmark.
+EXP-05 runs six paired samples per group on the same job/runner, alternating
+browser-first and candidate-first, with fresh test DBs and no create trace.
+Each sample retains the exact original test, equal assertion counts and
+zero failures/errors/skips. Setup/reset/install are excluded from elapsed
+time; Rails startup and test execution are included. Reports median paired
+speedup and range per group; no performance threshold or cross-group sum.
+No profile defaults changed. Benchmark results pending.
