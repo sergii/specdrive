@@ -180,15 +180,18 @@ function installEmptyRangeGeometry(win) {
   const names = ["getClientRects", "getBoundingClientRect"];
   if (names.every(name => typeof proto[name] === "function")) return;
   if (names.some(name => name in proto)) throw new Error("UNSUPPORTED_PARTIAL_RANGE_GEOMETRY");
-  const collapsed = Object.getOwnPropertyDescriptor(proto, "collapsed").get;
+  // collapsed is inherited from AbstractRange; use a Range-only native
+  // getter so StaticRange and forged receivers are rejected as well.
+  const validateRange = Object.getOwnPropertyDescriptor(proto, "commonAncestorContainer")?.get;
+  if (typeof validateRange !== "function") throw new Error("UNSUPPORTED_RANGE_RECEIVER_VALIDATION");
   Object.defineProperties(proto, {
     getClientRects: { configurable:true, writable:true, value:function() {
-      collapsed.call(this); // Validate the native Range receiver.
+      validateRange.call(this); // Validate the native Range receiver.
       // Empty list-like object, not a native DOMRectList brand.
       return Object.freeze({length:0,item() {return null;},*[Symbol.iterator]() {}});
     }},
     getBoundingClientRect: { configurable:true, writable:true, value:function() {
-      collapsed.call(this);
+      validateRange.call(this);
       return new win.DOMRect(0,0,0,0);
     }}
   });

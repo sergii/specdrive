@@ -329,3 +329,17 @@ The isolated Fizzy workflow enables the option, original assertions
 and all prior gates remain unchanged. CI pending. If the error
 persists, identify the actual receiver; do not add arbitrary geometry
 stubs to application objects.
+
+## EXP-04.5a native Range receiver validation
+
+Core 46221356910: 119 tests, 1027 assertions, one error during mount.
+Fizzy 46221356941: all four candidate jobs fail before app interaction;
+reference Create card remains green. The shim incorrectly assumed
+collapsed was an own property of Range.prototype, but it is inherited
+from AbstractRange. Use the native Range-only commonAncestorContainer
+getter for receiver validation, rejecting StaticRange and forged
+receivers. Regression checks both geometry methods and both jsdom
+versions. The layout contract and default-off behavior are unchanged.
+No Fizzy test changes. Core and Fizzy rerun on this commit; whether
+missing Range geometry resolves the original Lexical failure remains
+unverified until candidate execution reaches the editor again.

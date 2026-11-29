@@ -176,8 +176,20 @@ class LogicalDOMTest < Minitest::Test
         JS
         assert_equal true, page.evaluate_script(<<~JS)
           (() => {
-            try { Range.prototype.getBoundingClientRect.call({}); return false; }
-            catch(error) { return error instanceof TypeError; }
+            const node = document.querySelector("#editor").firstChild;
+            const invalid = [{}, Object.create(Range.prototype)];
+            if (typeof StaticRange === "function") {
+              invalid.push(new StaticRange({
+                startContainer: node, startOffset: 0,
+                endContainer: node, endOffset: 1
+              }));
+            }
+            return ["getBoundingClientRect", "getClientRects"].every(name =>
+              invalid.every(receiver => {
+                try { Range.prototype[name].call(receiver); return false; }
+                catch(error) { return error instanceof TypeError; }
+              })
+            );
           })()
         JS
       end
