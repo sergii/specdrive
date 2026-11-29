@@ -1,13 +1,13 @@
 // Local publication only. Explicit approval is an operator assertion, not redaction.
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
-const {loadWalkthrough}=require("./load.cjs"),{buildWalkthrough}=require("./build.cjs");
+const {loadWalkthrough}=require("./load.cjs"),{renderWalkthrough}=require("./build.cjs");
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // Escape all ASCII punctuation for Markdown/MDX text, including braces and backticks.
 const prose=value=>String(value).replace(/\s+/g," ").trim().replace(/[!-/:-@\[-`{-~]/g,c=>"&#"+c.charCodeAt(0)+";");
 function occupied(file){try{fs.lstatSync(file);return true}catch(e){if(e.code==="ENOENT")return false;throw e}}
 function publishWalkthrough(input,destination,{approved=false}={}){
   if(approved!==true)throw Error("Explicit --reviewed-synthetic approval required");
-  const {manifest}=loadWalkthrough(input);
+  const loaded=loadWalkthrough(input),{manifest}=loaded;
   destination=path.resolve(destination);
   if(occupied(destination))throw Error("Destination exists");
   const temp=fs.mkdtempSync(path.join(path.dirname(destination),".walkthrough-publish-"));
@@ -24,7 +24,7 @@ function publishWalkthrough(input,destination,{approved=false}={}){
     }
     const summary=variants.map(v=>'<section><h2>'+escape(v.application+" · "+v.id)+'</h2><ol>'+v.steps.map(s=>'<li><strong>'+escape(s.title)+'</strong>: '+escape(s.description)+'</li>').join("")+'</ol><p>Source: '+escape(v.source.producer+" / "+v.source.run_id+(v.source.commit?" / "+v.source.commit:""))+'</p></section>').join("");
     const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; frame-src \'self\' file:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>'+escape(title)+'</title><style>*{box-sizing:border-box}body{font:16px/1.6 system-ui,sans-serif;margin:0;color:#172033;overflow-wrap:anywhere}main{width:100%;max-width:1100px;margin:auto;padding:20px;min-width:0}iframe{display:block;width:100%;border:1px solid #cbd5e1;border-radius:10px;box-sizing:border-box}section{margin-top:24px}a{color:#174eae}</style></head><body><main><h1>'+escape(title)+'</h1><p><a href="./player.html">Open standalone player</a>. Select the application variant in the player.</p>'+iframe+summary+'</main></body></html>';
-    buildWalkthrough(input,path.join(temp,player));
+    fs.writeFileSync(path.join(temp,player),renderWalkthrough(loaded),{flag:"wx",mode:0o600});
     const files={"index.html":html,"README.md":markdown.join("\n"),"guide.mdx":[markdown[0],"",mdxIframe,"",...markdown.slice(2)].join("\n"),"embed.txt":iframe+"\n"};
     for(const [name,bytes] of Object.entries(files))fs.writeFileSync(path.join(temp,name),bytes,{flag:"wx",mode:0o600});
     const inventory=[player,...Object.keys(files)].sort().map(file=>{const bytes=fs.readFileSync(path.join(temp,file));return {file,size_bytes:bytes.length,sha256:crypto.createHash("sha256").update(bytes).digest("hex")}});
