@@ -10,16 +10,22 @@ const {chromium}=require("playwright"),{createFixture}=require("./fixture.cjs"),
     const network=[],errors=[];
     page.on("request",r=>{if(/^https?:/.test(r.url()))network.push(r.url())});
     page.on("pageerror",e=>errors.push(e.message));
+    // Poll through the automation channel; waitForFunction uses eval under this browser version.
+    async function waitFor(predicate){
+      const end=Date.now()+10000;
+      do {if(await page.evaluate(predicate))return;await new Promise(resolve=>setTimeout(resolve,50))}while(Date.now()<end);
+      throw Error("Browser condition timed out: "+predicate.toString());
+    }
     await page.goto(pathToFileURL(file).href);
-    await page.waitForFunction(()=>!document.querySelector("#hotspot").hidden);
+    await waitFor(()=>!document.querySelector("#hotspot").hidden);
     assert.equal(await page.locator("#counter").textContent(),"1 / 2");
     await page.selectOption("#variant","mobile");
-    await page.waitForFunction(()=>!document.querySelector("#hotspot").hidden&&document.querySelector("#counter").textContent==="2 / 3");
+    await waitFor(()=>!document.querySelector("#hotspot").hidden&&document.querySelector("#counter").textContent==="2 / 3");
     const frame=page.frameLocator("iframe");
     assert.equal(await frame.locator("input").inputValue(),"carrier");
     assert.equal(await frame.locator("script,img,[onclick]").count(),0);
     await page.setViewportSize({width:390,height:844});
-    await page.waitForFunction(()=>{const f=document.querySelector("iframe"),a=f.getBoundingClientRect(),b=f.contentDocument.querySelector("input").getBoundingClientRect(),h=document.querySelector("#hotspot").getBoundingClientRect(),s=a.width/f.clientWidth;return Math.abs(a.left+(b.left+b.width/2)*s-h.left-h.width/2)<2&&Math.abs(a.top+(b.top+b.height/2)*s-h.top-h.height/2)<2});
+    await waitFor(()=>{const f=document.querySelector("iframe"),a=f.getBoundingClientRect(),b=f.contentDocument.querySelector("input").getBoundingClientRect(),h=document.querySelector("#hotspot").getBoundingClientRect(),s=a.width/f.clientWidth;return Math.abs(a.left+(b.left+b.width/2)*s-h.left-h.width/2)<2&&Math.abs(a.top+(b.top+b.height/2)*s-h.top-h.height/2)<2});
     await page.locator("#hotspot").click();
     assert.equal(await page.locator("#counter").textContent(),"3 / 3");
     assert.equal(await page.locator("#evidence").textContent(),"No evidence supplied");
