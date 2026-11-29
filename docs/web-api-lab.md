@@ -223,3 +223,28 @@ The reduced Rack fixture verifies import layer, visibility, original
 link and actual request sequence; negative MIME/default-off checks.
 The experimental Fizzy workflow opts in; ordinary Fizzy is unchanged.
 No upstream test changes; no full app claim until CI.
+
+## EXP-04.1 observed result and EXP-04.2 editor-host interaction
+
+Core 46217462153: 112 tests, 594 assertions, no failures/errors/skips.
+Fizzy 46217462304: navigation, lightbox and join account pass; create
+card advances past Add a card to fill_in_lexxy and now reports
+UNSUPPORTED_SET. Thus CSS ambiguity no longer blocks the selected
+desktop case. Seven of eight still pass.
+
+Fizzy's exact helper first calls find("lexxy-editor").set(with), then
+executes arguments[0].value = ... itself. Lexxy v1.0.4 has a real
+value accessor and an editable descendant, not an editable host.
+Capybara Selenium 3.40 set_content_editable clicks the target and only
+types if the target itself isContentEditable. EXP-04.2 implements a
+narrow opt-in click-only path for connected, enabled, registered FACE
+hosts with a value accessor and an explicit editable descendant,
+excluding editable hosts/inherited editing contexts. It does not call
+the value setter, simulate typing, select the descendant, or special
+case Lexxy. The existing explicit application setter must still
+perform the real update. Arbitrary elements and actual contenteditable
+editing remain unsupported. This is a Selenium adapter compatibility
+experiment, not a generic rich-text interaction implementation.
+Regression checks the click, unchanged value, explicit setter/FormData
+and unsupported targets. Exact browser event/focus parity and original
+Fizzy result pending. No defaults or upstream test changes.

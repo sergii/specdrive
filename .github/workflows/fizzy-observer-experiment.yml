@@ -11,6 +11,7 @@ on:
       - 'runtime/stylesheets.cjs'
       - 'runtime/element_internals.cjs'
       - 'runtime/worker.cjs'
+      - 'runtime/forms.cjs'
       - 'lib/domstride/configuration.rb'
       - 'lib/domstride.rb'
 concurrency:

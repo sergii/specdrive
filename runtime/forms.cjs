@@ -154,4 +154,30 @@ async function nodeFormData(win, form) {
   return output;
 }
 
-module.exports = { selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, MAX_UPLOAD };
+// Capybara Selenium 3.40 clicks non-editable hosts before its contenteditable
+// check, and types only when the target itself is editable. Keep this narrow
+// compatibility path distinct from text editing or invoking a custom setter.
+function clickNonEditableFormHost(win, node, value) {
+  if (typeof value !== "string" || !node.isConnected) return false;
+  const ctor = win.customElements.get(node.localName);
+  if (!ctor || !(node instanceof ctor) || ctor.formAssociated !== true) return false;
+  if (node.matches(":disabled") || node.hasAttribute("disabled") || node.hasAttribute("readonly")) return false;
+  let descriptor;
+  for (let proto = ctor.prototype; proto && proto !== win.HTMLElement.prototype; proto = Object.getPrototypeOf(proto)) {
+    descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+    if (descriptor) break;
+  }
+  if (!descriptor || typeof descriptor.get !== "function" || typeof descriptor.set !== "function") return false;
+  // Inherited editable hosts and designMode need real editing semantics.
+  if (String(win.document.designMode).toLowerCase() === "on" || node.isContentEditable === true) return false;
+  for (let current = node; current; current = current.parentElement) {
+    const attr = current.getAttribute("contenteditable")?.toLowerCase();
+    if (attr === "false") break;
+    if (["", "true", "plaintext-only"].includes(attr)) return false;
+  }
+  if (!node.querySelector('[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]')) return false;
+  node.click();
+  return true;
+}
+
+module.exports = { clickNonEditableFormHost, selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, MAX_UPLOAD };

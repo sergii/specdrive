@@ -134,6 +134,7 @@ function nodeAction(message) {
         if (node.checked !== message.value) node.click();
         return true;
       }
+      if (pageState?.formProfile === "face-proxy" && forms.clickNonEditableFormHost(window, node, message.value)) return true;
       if (!["INPUT", "TEXTAREA"].includes(node.tagName) || ["checkbox", "radio", "file", "button", "submit"].includes(node.type)) throw new Error("UNSUPPORTED_SET");
       if (node.disabled || node.readOnly) throw new Error("Element is disabled or readonly");
       if (["logical", "logical-element-scroll"].includes(pageState?.domProfile)) node.focus();
