@@ -1,0 +1,49 @@
+name: SpecDrive release license inventory
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/release-license.yml'
+      - 'scripts/release_license_inventory.rb'
+      - 'scripts/release_ruby_advisories.py'
+      - 'runtime/**'
+      - 'specdrive.gemspec'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Inspect packaged gem and resolved runtime
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/license-evidence"
+          mkdir -p "$out"
+          gem build specdrive.gemspec --output "$out/specdrive.gem"
+          export GEM_HOME="$RUNNER_TEMP/license-gems" GEM_PATH="$RUNNER_TEMP/license-gems"
+          gem install "$out/specdrive.gem" --no-document
+          export SPECDRIVE_RUNTIME_HOME="$RUNNER_TEMP/license-runtime"
+          cd "$RUNNER_TEMP"
+          "$GEM_HOME/bin/specdrive" setup
+          ruby "$GITHUB_WORKSPACE/scripts/release_license_inventory.rb" "$out/specdrive.gem" "$out"
+          { ruby -v; node -v; npm -v; } > "$out/environment.txt"
+      - name: Query RubyGems advisories for installed versions
+        run: |
+          out="$RUNNER_TEMP/license-evidence"
+          python3 scripts/release_ruby_advisories.py "$out/dependency-licenses.json" "$out/ruby-advisories.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-license-evidence
+          path: ${{ runner.temp }}/license-evidence/
+          if-no-files-found: error
