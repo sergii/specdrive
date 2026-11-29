@@ -248,3 +248,26 @@ experiment, not a generic rich-text interaction implementation.
 Regression checks the click, unchanged value, explicit setter/FormData
 and unsupported targets. Exact browser event/focus parity and original
 Fizzy result pending. No defaults or upstream test changes.
+
+## EXP-04.2 result and EXP-04.3 read-only diagnostic
+
+Core 46218150129: 113 tests, 599 assertions, zero failures/errors/skips.
+Fizzy 46218150103: 7/8 pass, final create-card assertion fails (2
+assertions executed, no runtime error). Do not claim actual persistence
+or successful rendering. Upstream source confirms separate autosave
+PATCH and publish POST forms: auto-save changes schedule a 3000ms
+timer; blur/focusout submit the dirty draft. The publish controller
+publishes the existing draft. Missing blur/focusout ordering is a
+hypothesis, not yet proven.
+
+EXP-04.3 adds opt-in discovery-only diagnostics to both reference and
+candidate for the selected create-card test. The original smoke test
+file is unchanged and helper is restored. Record field/serialization
+booleans after editor helper and before publish click, selected Rails
+controller notifications (method/action/status and expected field
+presence/matches only), and scoped draft/published card observations
+before teardown. No raw descriptions, auth tokens or full request
+payloads. Artifacts contain per-phase JSONL and existing logs.
+Diagnostic observations may perturb timing and are not benchmarks;
+no sleeps, additional submission or persistence mutations.
+No runtime changes; existing strict assertion gate remains authoritative.

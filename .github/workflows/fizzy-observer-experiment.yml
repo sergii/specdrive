@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/fizzy-observer-experiment.yml'
       - 'examples/real_apps/fizzy_functional.rb'
+      - 'examples/real_apps/fizzy_create_card_diagnostics.rb'
       - 'runtime/observers.cjs'
       - 'runtime/logical_dom.cjs'
       - 'runtime/assets.cjs'
@@ -44,6 +45,7 @@ jobs:
       FIZZY_EXPERIMENT_FORM_PROFILE: face-proxy
       FIZZY_EXPERIMENT_DOM_PROFILE: logical-element-scroll
       FIZZY_EXPERIMENT_STYLESHEET_PROFILE: desktop-linked
+      FIZZY_EXPERIMENT_CREATE_CARD_TRACE: '1'
     steps:
       - uses: actions/checkout@v5
         with:

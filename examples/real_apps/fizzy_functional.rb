@@ -27,9 +27,12 @@ abort "Test environment required" unless ENV["RAILS_ENV"] == "test"
 helper = "test/application_system_test_case.rb"
 original = File.binread(helper)
 test_digest = Digest::SHA256.file(spec.fetch(:file)).hexdigest
+diagnostics = group == "create_card" && ENV["FIZZY_EXPERIMENT_CREATE_CARD_TRACE"] == "1"
+diagnostic_require = diagnostics ? "\nrequire #{File.expand_path("fizzy_create_card_diagnostics.rb", __dir__).inspect}\n" : ""
+trace_env = ->(phase) { diagnostics ? { "FIZZY_CREATE_CARD_TRACE" => File.join(output, "#{phase}-create-card.jsonl") } : {} }
 result = { app: "fizzy", revision: REVISION, group: group, selected: spec,
            test_sha256: test_digest, baseline_mode: "fresh_browser_per_test",
-           candidate_mode: "functional_only", candidate_trusted_types_inventory: "not_measured",
+           candidate_mode: "functional_only", create_card_diagnostics: diagnostics, candidate_trusted_types_inventory: "not_measured",
            candidate_asset_warnings: "direct-eval", candidate_stylesheet_profile: stylesheet_profile, candidate_media_profile: "static-desktop", candidate_dom_profile: dom_profile,
            candidate_cable: "real_rails_same_process_async_adapter", candidate_observer_profile: observer_profile, candidate_form_profile: form_profile,
            phases: {} }
@@ -67,8 +70,10 @@ begin
     result[:status] = "setup_blocked"
   else
     shim = File.expand_path("fresh_browser_reset.rb", __dir__)
+    File.binwrite(helper, original + diagnostic_require) if diagnostics
     result[:phases][:browser] = run_phase(output, "browser", command,
-      env: { "RUBYOPT" => [ENV["RUBYOPT"], "-r#{shim}"].compact.join(" ") })
+      env: { "RUBYOPT" => [ENV["RUBYOPT"], "-r#{shim}"].compact.join(" ") }.merge(trace_env.call("browser")))
+    File.binwrite(helper, original) if diagnostics
     inventory = "tmp/trusted_types_violations.json"
     FileUtils.cp(inventory, File.join(output, "browser-trusted-types.json")) if File.file?(inventory)
     save.call
@@ -96,9 +101,9 @@ begin
             Capybara.app_host = "http://example.test"
           end
         RUBY
-        File.binwrite(helper, patched)
+        File.binwrite(helper, patched + diagnostic_require)
         result[:phases][:candidate] = run_phase(output, "candidate", command,
-          env: { "DOMSTRIDE_ASSETS" => "bundle", "DOMSTRIDE_ASSET_WARNINGS" => "direct-eval", "SPECDRIVE_STYLESHEET_PROFILE" => stylesheet_profile, "DOMSTRIDE_MEDIA_PROFILE" => "static-desktop", "SPECDRIVE_DOM_PROFILE" => dom_profile, "DOMSTRIDE_OBSERVER_PROFILE" => observer_profile, "SPECDRIVE_FORM_PROFILE" => form_profile, "DOMSTRIDE_PERFORMANCE_PROFILE" => "compatible" })
+          env: { "DOMSTRIDE_ASSETS" => "bundle", "DOMSTRIDE_ASSET_WARNINGS" => "direct-eval", "SPECDRIVE_STYLESHEET_PROFILE" => stylesheet_profile, "DOMSTRIDE_MEDIA_PROFILE" => "static-desktop", "SPECDRIVE_DOM_PROFILE" => dom_profile, "DOMSTRIDE_OBSERVER_PROFILE" => observer_profile, "SPECDRIVE_FORM_PROFILE" => form_profile, "DOMSTRIDE_PERFORMANCE_PROFILE" => "compatible" }.merge(trace_env.call("candidate")))
         reference = result[:phases][:browser][:test_summary]
         candidate = result[:phases][:candidate]
         result[:status] = if passed?(candidate, spec.fetch(:expected)) &&
