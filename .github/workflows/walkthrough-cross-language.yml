@@ -8,6 +8,7 @@ on:
       - 'examples/walkthrough/*contract*'
       - 'examples/walkthrough/check_cross_language.test.cjs'
       - 'examples/walkthrough/check_schema_parity.test.cjs'
+      - 'examples/walkthrough/check_json_wire.test.cjs'
       - 'viewer/walkthrough/**'
       - '.github/workflows/walkthrough-cross-language.yml'
   workflow_dispatch:
@@ -32,3 +33,5 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/walkthrough-schema" --no-save --ignore-scripts --no-audit --no-fund ajv@8.17.1
       - name: Verify structural and runtime validation boundaries
         run: NODE_PATH="$RUNNER_TEMP/walkthrough-schema/node_modules" node --test examples/walkthrough/check_schema_parity.test.cjs
+
+      - run: node --test examples/walkthrough/check_json_wire.test.cjs
