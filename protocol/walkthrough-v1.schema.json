@@ -110,7 +110,32 @@
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "screenshot"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "file": {
+                "pattern": "^assets/[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}\\.png$"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "file": {
+                "pattern": "^assets/[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}\\.html$"
+              }
+            }
+          }
+        }
+      ]
     },
     "target": {
       "oneOf": [
@@ -201,7 +226,75 @@
         "target": {
           "$ref": "#/$defs/target"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "evidence": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "target"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "evidence": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "screenshot"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "properties": {
+                  "kind": {
+                    "const": "point"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "evidence": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "dom_snapshot"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "properties": {
+                  "kind": {
+                    "const": "marker"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "variant": {
       "type": "object",
