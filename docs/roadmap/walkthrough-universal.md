@@ -29,7 +29,7 @@ Status labels: verified = observed scoped evidence; existing = implementation av
 | A3 | Next.js/Playwright reference verified | Next.js reference + Playwright producer; same independent player, no Ruby runner |
 | A4 | Shared Ruby/Node compatibility and both real references verified | Cross-language fixtures, validation and identical consumer semantics; negative and unknown-field cases |
 | A5 | Planned | Additional producers (Python/PHP/Rust/mobile) when justified |
-| A6 | A6.1/A6.2 verified; A6.3 historical corpus implemented, CI pending | Versioned schema, validators, fixtures and independent compatibility distribution |
+| A6 | A6.1–A6.3 verified; A6.4 npm lock committed, clean CI pending | Versioned schema, validators, fixtures and independent compatibility distribution |
 
 ## E - Universal SpecDrive execution engine
 
@@ -97,3 +97,5 @@ Previous mapping: P0-P5 map W0-W5; P6 maps A1/W6; P7 maps W7; P8 maps A3-A4; P9 
 - 2026-11-29: Consolidation PR #61 merged into main at dc398fa after all eight applicable workflows passed; prior stacked PRs superseded, branches retained. A6 first slice aligns DOM metadata size bounds to the existing producer/loader limit, adds a three-way structural/Node/Ruby compatibility corpus and documents version evolution. Experimental status retained; dependency lockfile, parser-level JSON edge cases and release gates remain open. No release.
 
 - 2026-11-29: [A6.1/A6.2 compatibility CI](https://github.com/sergii/specdrive/actions/runs/46305257762) passed 23 cross-language, 22 schema parity and 28 raw JSON tests. Artifact contract and local distribution also passed. A6.3 adds historical producer checkouts pinned to A2 fa2426e and A3 7c56968, compares regenerated valid historical bundles to current producer output and checks deliberate rejection of invalid metadata, unsafe numeric extensions and tampering. This is not the original archived artifact corpus or historical runtime reproduction. Historical CI pending. Next A6.4 dependency reproducibility; no merge/release.
+
+- 2026-11-29: A6.3 [historical CI](https://github.com/sergii/specdrive/actions/runs/46305493585) and all nine applicable workflows passed. A6.4 npm-generated Next.js reference lockfile obtained from CI artifact 15327873758, 33010 bytes, lockfileVersion 3, 59 package entries; SHA-256 17d9e4104de1996fcaf41951d4330e72bd96a141f2d3b8650a092ec75faa1440. [Generation and clean install CI](https://github.com/sergii/specdrive/actions/runs/46306787793) passed. Committed exact generated lock and changed reference workflow to npm ci without lock regeneration, with lock/manifest diff guard. Committed-lock CI pending. Node/browser/system environment not fully pinned. Next A6.5 independent protocol distribution; no merge/release.
