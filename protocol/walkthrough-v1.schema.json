@@ -131,6 +131,9 @@
             "properties": {
               "file": {
                 "pattern": "^assets/[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}\\.html$"
+              },
+              "size_bytes": {
+                "maximum": 262144
               }
             }
           }
@@ -333,5 +336,6 @@
         }
       }
     }
-  }
+  },
+  "$comment": "Structural validation only. Runtime validators additionally enforce UTF-8 byte limits, unique variant/step/semantic IDs, consistent asset declarations and aggregate budgets. Asset bytes and integrity require the consumer loader."
 }
