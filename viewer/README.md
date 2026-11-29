@@ -11,6 +11,7 @@ From the resulting directory:
 - `bin/viewer coverage /path/to/mapping.json /path/to/new-coverage.html` (research v1, trusted synthetic mapping only)
 - `bin/viewer docs export --synthetic-reference /path/to/guided-run`
 - `bin/viewer walkthrough /path/to/bundle /path/to/new-walkthrough.html` (experimental local preview, Node.js required)
+- `bin/viewer walkthrough publish --reviewed-synthetic /path/to/bundle /path/to/new-directory`
 
 Report and Replay require Ruby 3.3+ with standard distribution libraries, and a browser to view the standalone HTML. The optional static Markdown/MDX exporter also requires Node.js (no npm dependencies). No engine, Rails, browser driver or test runner is included. It reads completed local evidence; it does not run tests, record evidence or upload anything. Static publication is restricted to explicitly approved trusted synthetic paired runs. No production redaction or untrusted publication guarantee.
 
@@ -58,4 +59,4 @@ The operator must explicitly review synthetic evidence and metadata before expor
 
 ## W9 local distribution experiment
 
-A separate Node-only walkthrough consumer candidate is assembled with `node viewer/distribution/build.cjs NEW_DIRECTORY`. It uses the same loader, player, publisher and experimental protocol as the full Viewer. Pack/install the private local tarball offline; see [distribution instructions](distribution/README.md) in the source checkout. No runtime npm dependencies or Ruby required for this subset. Report, Replay and other existing Viewer commands remain in the Ruby preview. The temporary package name and version are not a registry decision; the package is private and no publication or repository split is authorized. CI tests the installed CLI outside the checkout and inventories every packaged file. Final branding, registry strategy, broader platform compatibility and releases remain open.
+A separate Node-only walkthrough consumer candidate is assembled with `node viewer/distribution/build.cjs NEW_DIRECTORY`. It uses the same loader, player, publisher and experimental protocol as the full Viewer. Pack/install the private local tarball offline; see `viewer/distribution/README.md` in the source checkout. No runtime npm dependencies or Ruby required for this subset. Report, Replay and other existing Viewer commands remain in the Ruby preview. The temporary package name and version are not a registry decision; the package is private and no publication or repository split is authorized. CI tests the installed CLI outside the checkout and inventories every packaged file. Final branding, registry strategy, broader platform compatibility and releases remain open.
