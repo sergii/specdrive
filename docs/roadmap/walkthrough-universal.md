@@ -1,0 +1,55 @@
+# Walkthrough, artifacts and universal execution roadmap
+
+Updated 2026-11-29. Consolidates discussion roadmaps P0-P9 and the seven-point universal architecture plan. This is a parallel research stream, not a replacement for the repository-wide engineering priorities or existing Batch 011/012/014 work. See [research and decisions](../misc/2026-11-29-interactive-walkthrough-findings.md).
+
+Status labels: verified = observed scoped evidence; existing = implementation available with limitations; planned = not completed. Do not infer production readiness from a green PoC.
+
+## W - Walkthrough / presentation
+
+| ID | Status | Scope / acceptance |
+|---|---|---|
+| W0 | Verified | Pet Store dual-mode PoC, same four checkpoints, two successful CI jobs and manual maintainer playback; see research log |
+| W1 | Next | Contextual floating tooltip, configurable hotspot style, viewport-aware placement, both renderers; test navigation, bounds and reduced motion |
+| W2 | Planned | Guided cursor, typing, click and scroll animations; recorded or clearly derived, preserve exact state and skip/restart behavior |
+| W3 | Planned | Smooth transitions, DOM state changes, zoom/pan; full snapshots first, incremental diff only if beneficial |
+| W4 | Planned | Desktop/tablet/mobile, orientation and responsive layout, keyboard and accessibility review; theme experiments as separate opt-in |
+| W5 | Planned | Same-state visual comparison, size, capture/build/playback overhead and speed across DOM, screenshot and optional video; raw samples and limitations |
+| W6 | Planned | Universal standalone player and embed contract, no Ruby runtime to view; consolidate shared UI, candidate Web Component |
+| W7 | Planned | Integrate with existing independent Viewer without changing report/replay semantics or forcing runner dependencies |
+| W8 | Planned | Publish static HTML, Markdown/MDX and iframe embeds; privacy review, synthetic fixtures, provenance and freshness |
+| W9 | Planned | Evaluate independent npm/static distribution, versioning and repository/package boundaries, no automatic publication |
+
+## A - Artifact protocol
+
+| ID | Status | Scope / acceptance |
+|---|---|---|
+| A0 | Existing | Existing artifact protocol v1, compatibility inventory, independent Node writer and Playwright reporter |
+| A1 | Planned | Walkthrough contract: step identity, target anchors/geometry, media references, provenance, timing/derivation, optional missing evidence; additive compatibility |
+| A2 | Planned | Ruby walkthrough producer with Capybara/Minitest, RSpec, Cucumber and Turnip; reuse existing evidence infrastructure |
+| A3 | Planned | Next.js reference + Playwright producer; same independent player, no Ruby runner |
+| A4 | Planned | Cross-language fixtures, validation and identical consumer semantics; negative and unknown-field cases |
+| A5 | Planned | Additional producers (Python/PHP/Rust/mobile) when justified |
+| A6 | Planned | Versioned schema, validators, fixtures and independent compatibility distribution |
+
+## E - Universal SpecDrive execution engine
+
+| ID | Status | Scope / acceptance |
+|---|---|---|
+| E0 | Existing | Ruby/Rails browserless engine, known browser parity limits |
+| E1 | Planned | Extract reusable JS worker boundary and verify independently; reconcile with existing Core Extraction & Packaging work |
+| E2 | Planned | Formalize execution protocol, lifecycle, errors, capabilities and version negotiation, independent of artifact protocol |
+| E3 | Planned | JS/TS client directly exercising worker without Ruby |
+| E4 | Planned | HTTP transport for non-Rack backends, explicit origin/cookie/security behavior |
+| E5 | Planned | Real reference compatibility matrix (Next.js, Django, Laravel etc.), no automatic browser parity claim |
+| E6 | Planned | Thin language SDKs only on evidence of demand |
+| E7 | Planned | Independent registry and CLI packaging after reproducibility/security/compatibility review |
+
+## Sequencing and decisions
+
+W1-W5 in Pet Store first; A1-A2 evolve alongside the player before W6/W7. A3-A4 prove independent producers before distribution decisions W9/A6. E1-E7 are independent from Viewer success and follow existing engine readiness priorities; no need to universalize execution before supporting other test producers. W8 publication is gated on safe data and provenance. No five SDKs, Rust/WASM rewrite, TypeScript rewrite, new SaaS, final brand or repo split now. Prefer additive modules and reuse existing contracts. Do not create duplicate engine tasks.
+
+Previous mapping: P0-P5 map W0-W5; P6 maps A1/W6; P7 maps W7; P8 maps A3-A4; P9 maps W9/E7 and future product decisions. Seven-point plan: finish Pet Store = W0-W5; universal player = W6-W7; Next.js reference = A3; cross-language artifact protocol = A1-A4/A6; core extraction = E1-E3; HTTP = E4-E5; independent packaging = W9/A6/E7.
+
+## Progress log
+
+- 2026-11-29: W0 verified in Pet Store PR #6, CI #10; W1 selected as next presentation task. Keep separate from current engine memory work.
