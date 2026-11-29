@@ -34,7 +34,8 @@ const {chromium}=require("playwright"),{createFixture}=require("./fixture.cjs"),
       await player.locator("#hotspot").click();
       assert.equal(await player.locator("#counter").textContent(),"3 / 3");
       assert.equal(await player.locator("#evidence").textContent(),"No evidence supplied");
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      const bounds=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll("main *")].filter(e=>e.getBoundingClientRect().right>innerWidth+1).map(e=>e.tagName).slice(0,10)}));
+      assert.ok(bounds.scrollWidth<=bounds.width,JSON.stringify(bounds));
     }
     assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
     console.log("W8 verified static HTML embed on desktop/mobile host, semantic variant navigation, MDX compilation and no external requests.");
