@@ -22,6 +22,10 @@ mapping = {
   "viewer/lib/scenario_expansion.rb" => "lib/scenario_expansion.rb",
   "viewer/lib/gherkin_dedup.rb" => "lib/gherkin_dedup.rb",
   "viewer/lib/human_review.rb" => "lib/human_review.rb",
+  "viewer/walkthrough/build.cjs" => "walkthrough/build.cjs",
+  "viewer/walkthrough/load.cjs" => "walkthrough/load.cjs",
+  "viewer/walkthrough/player.html" => "walkthrough/player.html",
+  "viewer/walkthrough/player.js" => "walkthrough/player.js",
   "LICENSE" => "LICENSE"
 }
 %w[
@@ -33,6 +37,7 @@ mapping = {
   lib/domstride/documentation/export-docs.cjs
   protocol/case-v1.schema.json protocol/run-v1.schema.json
   protocol/specification-v1.schema.json protocol/compatibility-v1.json
+  protocol/walkthrough-v1.schema.json protocol/validate_walkthrough.cjs
 ].each { |path| mapping[path] = path }
 entries = mapping.sort_by { |_, target| target }.map do |source, target|
   path = File.join(root, source)
