@@ -5,7 +5,7 @@ const { VirtualClock } = require("./virtual_clock.cjs");
 const forms = require("./forms.cjs");
 const { installWebSocket } = require("./websocket.cjs");
 const { installStaticMedia } = require("./media.cjs");
-const { installLogicalDOM } = require("./logical_dom.cjs");
+const { installLogicalDOM, installEmptyRangeGeometry } = require("./logical_dom.cjs");
 const { installObservers } = require("./observers.cjs");
 let pageState;
 let commandPhases = null;
@@ -260,6 +260,7 @@ function prepareWindow(win, bridge, state) {
   installConfirm(win);
   if (state.mediaProfile === "static-desktop") installStaticMedia(win);
   if (["logical", "logical-element-scroll"].includes(state.domProfile)) installLogicalDOM(win, state);
+  if (state.rangeGeometry === "empty-layout") installEmptyRangeGeometry(win);
   if (bridge) {
     installBridge(win, state);
     if ((engine === "jsdom" || engine === "jsdom31") && state.domProfile !== "logical-element-scroll") installOriginScroll(win);
@@ -584,7 +585,7 @@ async function execute(message) {
     }
     mark("mount.close_previous");
     handles.clear(); identities = new WeakMap();
-    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, fetches: 0, activity: 0 };
+    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, rangeGeometry: message.range_geometry, fetches: 0, activity: 0 };
     window = createWindow(prepared.html, message.url || "https://example.test/", message.bridge, prepared.compiled, pageState);
     mark("mount.create_window");
     if (moduleCode) {

@@ -300,3 +300,32 @@ mousedown behavior. Regression tests cover native focus ordering,
 disabled controls, unchanged programmatic click and explicit
 editor value/FormData. All four original test groups rerun with
 diagnostics still enabled. CI pending; no upstream changes or merge.
+
+## EXP-04.4 evidence and EXP-04.5 empty range geometry
+
+Core 46220908693: 117 tests, 1025 assertions, zero failures/errors/skips.
+Fizzy 46220908683: seven cases pass. Create card now focuses the editor
+DIV and completes an autosave PATCH before teardown; the database
+contains a drafted card with correct title and no description.
+The original Lexxy setter fails during a synchronous editor update
+with t8.getBoundingClientRect is not a function. No publish request
+was made. The focused path in Lexxy 1.0.4 deliberately syncs DOM
+selection rather than using SKIP_DOM_SELECTION_TAG. The minified
+stack does not identify t8's type; missing Range geometry is a
+testable hypothesis, not a verified source mapping.
+
+EXP-04.5 introduces opt-in range_geometry "empty-layout"
+(SPECDRIVE_RANGE_GEOMETRY). A layoutless document reports an empty
+rect list and a zero-sized DOMRect, explicitly not a measured range
+or caret box. The list is iterable and has item(), but is not a
+native DOMRectList. Native Range selection/text/receiver validation
+are retained; existing native geometry is never overwritten and
+partial implementations fail explicitly. No physical scrolling,
+hit-testing, popover placement or visual layout claim. This is only
+for logical functional tests which do not require geometry.
+Regression covers both jsdom engines, selected text, collapsed
+range, empty result, native receiver and default-off config.
+The isolated Fizzy workflow enables the option, original assertions
+and all prior gates remain unchanged. CI pending. If the error
+persists, identify the actual receiver; do not add arbitrary geometry
+stubs to application objects.

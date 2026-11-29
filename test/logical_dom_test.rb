@@ -146,4 +146,47 @@ class LogicalDOMTest < Minitest::Test
     end
   end
 
+  def test_opt_in_empty_range_geometry_preserves_selection_without_claiming_layout
+    skip "Range geometry profile requires Node/jsdom" if ENV["DOMSTRIDE_RUNTIME"] == "bun" || ENV["DOMSTRIDE_ENGINE"] == "happy-dom"
+    %w[jsdom jsdom31].each do |engine|
+      Domstride::Session.open(engine: engine, range_geometry: "empty-layout") do |page|
+        page.mount_html('<!doctype html><div id="editor" contenteditable="true" tabindex="0">Hello world</div>')
+        assert_equal ["Hello", false, true, 0, 0, 0, 0, 0, nil, 0], page.evaluate_script(<<~JS)
+          (() => {
+            const editor = document.querySelector("#editor");
+            editor.focus();
+            const range = document.createRange();
+            range.setStart(editor.firstChild, 0);
+            range.setEnd(editor.firstChild, 5);
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            const rect = range.getBoundingClientRect(), list = range.getClientRects();
+            return [selection.toString(), range.collapsed, rect instanceof DOMRect,
+                    rect.x, rect.y, rect.width, rect.height, list.length, list.item(0),
+                    Array.from(list).length];
+          })()
+        JS
+        assert_equal [true,0,0], page.evaluate_script(<<~JS)
+          (() => {
+            const range = window.getSelection().getRangeAt(0);
+            range.collapse(true);
+            return [range.collapsed,range.getClientRects().length,range.getBoundingClientRect().width];
+          })()
+        JS
+        assert_equal true, page.evaluate_script(<<~JS)
+          (() => {
+            try { Range.prototype.getBoundingClientRect.call({}); return false; }
+            catch(error) { return error instanceof TypeError; }
+          })()
+        JS
+      end
+    end
+  end
+
+  def test_range_geometry_is_off_by_default
+    assert_equal "off", Domstride::Configuration.resolve(env: {})[:range_geometry]
+    assert_raises(ArgumentError) { Domstride::Session.new(range_geometry: "unknown") }
+  end
+
 end

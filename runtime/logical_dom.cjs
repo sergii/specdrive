@@ -173,6 +173,27 @@ function installScrollIntent(win, state) {
   });
 }
 
+// A document with no layout has no range boxes. This opt-in model returns
+// an empty result, never an estimated caret position or text geometry.
+function installEmptyRangeGeometry(win) {
+  const proto = win.Range.prototype;
+  const names = ["getClientRects", "getBoundingClientRect"];
+  if (names.every(name => typeof proto[name] === "function")) return;
+  if (names.some(name => name in proto)) throw new Error("UNSUPPORTED_PARTIAL_RANGE_GEOMETRY");
+  const collapsed = Object.getOwnPropertyDescriptor(proto, "collapsed").get;
+  Object.defineProperties(proto, {
+    getClientRects: { configurable:true, writable:true, value:function() {
+      collapsed.call(this); // Validate the native Range receiver.
+      // Empty list-like object, not a native DOMRectList brand.
+      return Object.freeze({length:0,item() {return null;},*[Symbol.iterator]() {}});
+    }},
+    getBoundingClientRect: { configurable:true, writable:true, value:function() {
+      collapsed.call(this);
+      return new win.DOMRect(0,0,0,0);
+    }}
+  });
+}
+
 function installLogicalDOM(win, state) {
   installVisibility(win);
   installDialogs(win);
@@ -180,4 +201,4 @@ function installLogicalDOM(win, state) {
   installScrollIntent(win, state);
   if (state.domProfile === "logical-element-scroll") installElementScroll(win, state, moveWindow);
 }
-module.exports = { installLogicalDOM };
+module.exports = { installLogicalDOM, installEmptyRangeGeometry };
