@@ -7,6 +7,14 @@ on:
       - 'specdrive.gemspec'
       - '.github/workflows/runtime-reproducibility.yml'
       - 'test/runtime_setup_test.rb'
+  push:
+    branches: [main]
+    paths:
+      - 'runtime/**'
+      - 'lib/domstride/runtime.rb'
+      - 'specdrive.gemspec'
+      - '.github/workflows/runtime-reproducibility.yml'
+      - 'test/runtime_setup_test.rb'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +29,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3.14'
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
@@ -33,24 +44,39 @@ jobs:
           mkdir -p "$out" "$RUNNER_TEMP/runtime-clean"
           cp runtime/package.json "$RUNNER_TEMP/runtime-clean/"
           cd "$RUNNER_TEMP/runtime-clean"
-          if [[ -f "$GITHUB_WORKSPACE/runtime/package-lock.json" ]]; then
-            cp "$GITHUB_WORKSPACE/runtime/package-lock.json" .
-          else
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          fi
+          cp "$GITHUB_WORKSPACE/runtime/package-lock.json" .
           cp package-lock.json "$out/package-lock.json"
           npm ci --omit=dev --ignore-scripts --no-audit --no-fund
           cmp package-lock.json "$out/package-lock.json"
           npm ls --all --json > "$out/dependency-tree.json"
           node -e 'for (const name of ["jsdom", "jsdom31", "happy-dom", "esbuild", "acorn", "ws", "xpath"]) require(name); require("esbuild").transformSync("const x = 1")'
           npm audit --omit=dev --json > "$out/npm-audit.json" || echo "Audit nonzero; review JSON before release"
+          node -e 'const a=require(process.argv[1]); console.log(JSON.stringify({error:a.error,metadata:a.metadata,vulnerabilities:Object.fromEntries(Object.entries(a.vulnerabilities||{}).map(([n,v])=>[n,{severity:v.severity,isDirect:v.isDirect,via:v.via,fixAvailable:v.fixAvailable}]))},null,2))' "$out/npm-audit.json"
           node -e 'const lock=require("./package-lock.json"); console.log(JSON.stringify(Object.entries(lock.packages).filter(([path])=>path).map(([path,p])=>({path,version:p.version,license:p.license||null,optional:!!p.optional})),null,2))' > "$out/license-inventory.json"
           { node --version; npm --version; sha256sum package-lock.json; } > "$out/environment.txt"
-          if [[ ! -f "$GITHUB_WORKSPACE/runtime/package-lock.json" ]]; then
-            echo SPECDRIVE_LOCK_CANDIDATE_BEGIN
-            cat package-lock.json
-            echo SPECDRIVE_LOCK_CANDIDATE_END
-          fi
+      - name: Verify installed gem and cache reuse outside checkout
+        run: |
+          set -euo pipefail
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          gem build specdrive.gemspec --output "$temp/specdrive.gem"
+          export GEM_HOME="$temp/gems" GEM_PATH="$temp/gems"
+          gem install "$temp/specdrive.gem" --no-document
+          export SPECDRIVE_RUNTIME_HOME="$temp/runtime"
+          cd "$temp"
+          gem_root="$(ruby -rspecdrive -e 'print Gem.loaded_specs.fetch("specdrive").full_gem_path')"
+          case "$gem_root" in "$GEM_HOME"/*) ;; *) exit 1 ;; esac
+          cmp "$gem_root/runtime/package-lock.json" "$GITHUB_WORKSPACE/runtime/package-lock.json"
+          if "$GEM_HOME/bin/specdrive" doctor; then exit 1; fi
+          "$GEM_HOME/bin/specdrive" setup
+          runtime="$(ruby -rspecdrive -e 'print Specdrive::Runtime.cache_path')"
+          cmp "$runtime/package-lock.json" "$gem_root/runtime/package-lock.json"
+          marker="$(stat -c '%i:%Y' "$runtime/.ready")"
+          "$GEM_HOME/bin/specdrive" setup
+          test "$marker" = "$(stat -c '%i:%Y' "$runtime/.ready")"
+          for engine in jsdom jsdom31 happy-dom; do
+            SPECDRIVE_ENGINE="$engine" "$GEM_HOME/bin/specdrive" doctor --json
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
