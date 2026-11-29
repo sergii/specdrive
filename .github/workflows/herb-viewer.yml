@@ -10,6 +10,7 @@ on:
       - 'test/support/ui_ai_review_smoke.rb'
       - 'test/support/ui_scenario_expansion_smoke.rb'
       - 'test/support/ui_gherkin_dedup_smoke.rb'
+      - 'test/support/ui_human_review_smoke.rb'
       - '.github/workflows/herb-viewer.yml'
   workflow_dispatch:
 permissions:
@@ -39,5 +40,6 @@ jobs:
           ruby test/support/ui_ai_review_smoke.rb "$RUNNER_TEMP/coverage-viewer/bin/viewer"
           ruby test/support/ui_scenario_expansion_smoke.rb "$RUNNER_TEMP/coverage-viewer/bin/viewer"
           ruby test/support/ui_gherkin_dedup_smoke.rb "$RUNNER_TEMP/coverage-viewer/bin/viewer"
+          ruby test/support/ui_human_review_smoke.rb "$RUNNER_TEMP/coverage-viewer/bin/viewer"
           test ! -e "$RUNNER_TEMP/coverage-viewer/runtime"
           test ! -e "$RUNNER_TEMP/coverage-viewer/examples"

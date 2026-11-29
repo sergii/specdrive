@@ -21,6 +21,7 @@ mapping = {
   "viewer/lib/ai_review.rb" => "lib/ai_review.rb",
   "viewer/lib/scenario_expansion.rb" => "lib/scenario_expansion.rb",
   "viewer/lib/gherkin_dedup.rb" => "lib/gherkin_dedup.rb",
+  "viewer/lib/human_review.rb" => "lib/human_review.rb",
   "LICENSE" => "LICENSE"
 }
 %w[
