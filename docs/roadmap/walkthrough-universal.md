@@ -29,7 +29,7 @@ Status labels: verified = observed scoped evidence; existing = implementation av
 | A3 | Next.js/Playwright reference verified | Next.js reference + Playwright producer; same independent player, no Ruby runner |
 | A4 | Shared Ruby/Node compatibility and both real references verified | Cross-language fixtures, validation and identical consumer semantics; negative and unknown-field cases |
 | A5 | Planned | Additional producers (Python/PHP/Rust/mobile) when justified |
-| A6 | Contract hardening first slice implemented; CI pending | Versioned schema, validators, fixtures and independent compatibility distribution |
+| A6 | A6.1/A6.2 verified; A6.3 historical corpus implemented, CI pending | Versioned schema, validators, fixtures and independent compatibility distribution |
 
 ## E - Universal SpecDrive execution engine
 
@@ -95,3 +95,5 @@ Previous mapping: P0-P5 map W0-W5; P6 maps A1/W6; P7 maps W7; P8 maps A3-A4; P9 
 - 2026-11-29: [W9 local distribution CI](https://github.com/sergii/specdrive/actions/runs/46299409277) passed at a0853eb. Offline npm pack/install, independent CLI build/publish, byte-identical player outputs, package inventory, existing destination and tampered evidence checks verified. Local tarball 12393 bytes, 12 files; [CI artifact](https://github.com/sergii/specdrive/actions/runs/46299409277/artifacts/15325900191). Scoped W0-W9 research path complete; no stable release or production-readiness claim. Next review stacked PRs and outstanding A6 protocol/distribution hardening, full visual fidelity, privacy, and framework adapters before deciding on merges or public packaging.
 
 - 2026-11-29: Consolidation PR #61 merged into main at dc398fa after all eight applicable workflows passed; prior stacked PRs superseded, branches retained. A6 first slice aligns DOM metadata size bounds to the existing producer/loader limit, adds a three-way structural/Node/Ruby compatibility corpus and documents version evolution. Experimental status retained; dependency lockfile, parser-level JSON edge cases and release gates remain open. No release.
+
+- 2026-11-29: [A6.1/A6.2 compatibility CI](https://github.com/sergii/specdrive/actions/runs/46305257762) passed 23 cross-language, 22 schema parity and 28 raw JSON tests. Artifact contract and local distribution also passed. A6.3 adds historical producer checkouts pinned to A2 fa2426e and A3 7c56968, compares regenerated valid historical bundles to current producer output and checks deliberate rejection of invalid metadata, unsafe numeric extensions and tampering. This is not the original archived artifact corpus or historical runtime reproduction. Historical CI pending. Next A6.4 dependency reproducibility; no merge/release.
