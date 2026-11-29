@@ -1,0 +1,112 @@
+name: SpecDrive runtime security comparison
+on:
+  pull_request:
+    paths:
+      - 'runtime/package.json'
+      - 'runtime/package-lock.json'
+      - 'package.json'
+      - '.github/workflows/runtime-security.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: runtime-security-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      BASELINE: b5e4fac3acfdc70b10ac392d10880d5a02a8a285
+      HAPPY_DOM_VERSION: '21.0.4'
+      WS_VERSION: '8.23.1'
+      NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0.10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Resolve candidate and audit frozen runtime
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/runtime-security"
+          mkdir -p "$out" "$RUNNER_TEMP/security-runtime"
+          cp runtime/package.json runtime/package-lock.json "$RUNNER_TEMP/security-runtime/"
+          cd "$RUNNER_TEMP/security-runtime"
+          npm view "happy-dom@$HAPPY_DOM_VERSION" version engines --json
+          npm view "ws@$WS_VERSION" version engines --json
+          if ! node -e 'const p=require("./package.json"); process.exit(p.dependencies["happy-dom"]===process.env.HAPPY_DOM_VERSION && p.dependencies.ws===process.env.WS_VERSION ? 0 : 1)'; then
+            npm pkg set "dependencies.happy-dom=$HAPPY_DOM_VERSION" "dependencies.ws=$WS_VERSION"
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          cp package.json "$out/runtime-package.json"
+          cp package-lock.json "$out/runtime-package-lock.json"
+          echo SPECDRIVE_SECURITY_LOCK_BEGIN
+          cat package-lock.json
+          echo SPECDRIVE_SECURITY_LOCK_END
+          npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+          cmp package-lock.json "$out/runtime-package-lock.json"
+          npm ls --all --json > "$out/runtime-tree.json"
+          node -e 'for(const p of ["happy-dom","ws","jsdom","jsdom31","esbuild","acorn","xpath"]) require(p); require("esbuild").transformSync("let x=1")'
+          status=0
+          npm audit --omit=dev --json > "$out/npm-audit.json" || status=$?
+          cat "$out/npm-audit.json"
+          test "$status" -eq 0
+      - name: Prepare matched Rails benchmark dependencies
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/runtime-security"
+          git worktree add --detach "$RUNNER_TEMP/security-base" "$BASELINE"
+          base="$RUNNER_TEMP/security-base"
+          (cd "$base"; bundle install; npm install --no-audit --no-fund; npm run build:reference)
+          cp "$base/Gemfile.lock" Gemfile.lock
+          cp "$base/package-lock.json" package-lock.json
+          npm pkg set "dependencies.happy-dom=$HAPPY_DOM_VERSION" "dependencies.ws=$WS_VERSION"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          BUNDLE_FROZEN=true bundle install
+          npm ci --no-audit --no-fund
+          npm run build:reference
+          cmp "$base/Gemfile.lock" Gemfile.lock
+          cmp "$base/examples/rails_reference/application.bundle.js" examples/rails_reference/application.bundle.js
+          cp "$base/package-lock.json" "$out/root-base-lock.json"
+          cp package-lock.json "$out/root-candidate-lock.json"
+          { node -v; npm -v; ruby -v; lscpu; } > "$out/environment.txt"
+      - name: Compatibility checks
+        run: |
+          set -euo pipefail
+          for engine in jsdom jsdom31 happy-dom; do
+            DOMSTRIDE_ENGINE="$engine" bundle exec ruby examples/rails_reference/system_test.rb
+            DOMSTRIDE_ENGINE="$engine" bundle exec rspec examples/rails_reference/capybara_spec.rb examples/rails_reference/query_prefetch_spec.rb
+          done
+          node test/happy_xpath_test.cjs
+          node_modules/.bin/esbuild examples/rails_reference/cable.js --bundle --format=iife --outfile=examples/rails_reference/cable.bundle.js
+          for engine in jsdom jsdom31; do
+            DOMSTRIDE_ENGINE="$engine" bundle exec ruby examples/rails_reference/cable_test.rb
+          done
+      - name: Alternating base and candidate benchmark
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/runtime-security"
+          for engine in jsdom jsdom31 happy-dom; do
+            for round in 1 2 3 4; do
+              if (( round % 2 )); then order="base head"; else order="head base"; fi
+              for variant in $order; do
+                dir="$GITHUB_WORKSPACE"
+                if [[ "$variant" == base ]]; then dir="$RUNNER_TEMP/security-base"; fi
+                (cd "$dir"; env -u SPECDRIVE_RECORD_DIR -u DOMSTRIDE_RECORD_DIR -u SPECDRIVE_RECORD_HTML -u DOMSTRIDE_RECORD_HTML RUBY_YJIT_ENABLE=0 CAPYBARA_DRIVER=domstride DOMSTRIDE_ENGINE="$engine" SPECDRIVE_ENGINE="$engine" ITERATIONS=10 REPEATS=5 bundle exec ruby examples/rails_reference/capybara_benchmark.rb) > "$out/$engine-$round-$variant.json"
+              done
+            done
+          done
+          ruby scripts/release_benchmark_summary.rb "$out" jsdom jsdom31 happy-dom | tee "$out/benchmark-summary.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runtime-security-evidence
+          path: ${{ runner.temp }}/runtime-security/
+          if-no-files-found: error
