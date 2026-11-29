@@ -27,8 +27,19 @@ jobs:
       - name: Install reference dependencies
         working-directory: examples/walkthrough/nextjs
         run: |
-          npm install --no-audit --no-fund
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node --version
+          npm --version
+          sha256sum package-lock.json
+          npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
+      - name: Retain generated dependency lock for review
+        uses: actions/upload-artifact@v6
+        with:
+          name: nextjs-reference-generated-lock
+          path: examples/walkthrough/nextjs/package-lock.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Run actual Next.js test and capture
         working-directory: examples/walkthrough/nextjs
         run: |
