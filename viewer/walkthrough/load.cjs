@@ -5,7 +5,10 @@ const crypto=require("node:crypto");
 const {TextDecoder}=require("node:util");
 const localProtocol=path.join(__dirname,"../protocol/validate_walkthrough.cjs");
 const sourceProtocol=path.join(__dirname,"../../protocol/validate_walkthrough.cjs");
-const {validateWalkthrough}=require(fs.existsSync(localProtocol)?localProtocol:sourceProtocol);
+// Resolve only the explicit package layout or the source checkout layout.
+const packageRoot=path.resolve(__dirname,"..");
+const packaged=fs.existsSync(path.join(packageRoot,"manifest.json"));
+const {validateWalkthrough}=require(packaged?localProtocol:sourceProtocol);
 const utf8=bytes=>new TextDecoder("utf-8",{fatal:true}).decode(bytes);
 function readRegular(file,limit){
   const info=fs.lstatSync(file);
