@@ -26,7 +26,7 @@ function validateWalkthrough(m){
     for(const step of v.steps){
       check(object(step)&&id(step.id)&&id(step.semantic_id)&&string(step.title,256)&&string(step.description,2048),"step");
       unique(ids,step.id,"step.id");unique(semantic,step.semantic_id,"step.semantic_id");
-      if(step.action!==undefined)check(["fill","click","navigate","other"].includes(step.action),"step.action");
+      if(step.action!==undefined)check(["fill","click","navigate","select","submit","other"].includes(step.action),"step.action");
       const e=step.evidence,t=step.target;
       if(e===null){check(t===undefined,"missing evidence target");continue}
       check(object(e)&&["screenshot","dom_snapshot"].includes(e.kind)&&typeof e.file==="string"&&/^assets\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.(png|html)$/.test(e.file),"evidence");

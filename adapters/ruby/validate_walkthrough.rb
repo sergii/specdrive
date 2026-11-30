@@ -26,7 +26,7 @@ module WalkthroughMetadata
       v["steps"].each do |s|
         check.call(s.is_a?(Hash) && id.call(s["id"]) && id.call(s["semantic_id"]) && string.call(s["title"], 256) && string.call(s["description"], 2048), "step")
         unique.call(ids, s["id"]); unique.call(semantics, s["semantic_id"])
-        check.call(%w[fill click navigate other].include?(s["action"]), "action") if s.key?("action")
+        check.call(%w[fill click navigate select submit other].include?(s["action"]), "action") if s.key?("action")
         check.call(s.key?("evidence"), "evidence missing")
         e = s["evidence"]; t = s["target"]
         if e.nil?

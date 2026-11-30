@@ -19,6 +19,16 @@ const {chromium}=require("playwright"),{createFixture}=require("./fixture.cjs"),
     await page.goto(pathToFileURL(file).href);
     await waitFor(()=>!document.querySelector("#hotspot").hidden);
     assert.equal(await page.locator("#counter").textContent(),"1 / 2");
+    assert.equal(await page.locator("#hotspot svg").getAttribute("data-lucide"),"mouse-pointer-click");
+    assert.equal(await page.locator("#hotspot").evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)");
+    assert.equal(await page.locator("#hotspot svg").evaluate(el=>getComputedStyle(el).animationName),"action-pulse");
+    await waitFor(()=>!document.querySelector("#hotspot-nav").hidden);
+    assert.equal(await page.locator("#hotspot-counter").textContent(),"1 / 2");
+    assert.equal(await page.locator("#hotspot-back").isDisabled(),true);
+    await page.locator("#hotspot-next").click();
+    assert.equal(await page.locator("#counter").textContent(),"2 / 2");
+    await page.locator("#back").click();
+    await waitFor(()=>!document.querySelector("#hotspot").hidden);
     await waitFor(()=>!document.querySelector("#context-tooltip").hidden);
     assert.equal(await page.locator("#tooltip-title").textContent(),"search");
     await page.evaluate(()=>{
@@ -30,9 +40,11 @@ const {chromium}=require("playwright"),{createFixture}=require("./fixture.cjs"),
     await page.evaluate(()=>clearInterval(window.fadeSampler));
     assert.equal(await page.locator("#counter").textContent(),"2 / 2");
     assert.equal(await page.locator("#context-tooltip").isHidden(),true);
+    assert.equal(await page.locator("#hotspot-nav").isHidden(),true);
     await page.locator("#back").click();
     await waitFor(()=>!document.querySelector("#hotspot").hidden);
     await page.emulateMedia({reducedMotion:"reduce"});
+    assert.equal(await page.locator("#hotspot svg").evaluate(el=>getComputedStyle(el).animationName),"none");
     await page.locator("#hotspot").click();
     await waitFor(()=>document.querySelector("#media img")?.complete);
     assert.equal(await page.evaluate(()=>!!document.querySelector("#stage").dataset.transitioning),false);
@@ -40,6 +52,8 @@ const {chromium}=require("playwright"),{createFixture}=require("./fixture.cjs"),
     await page.emulateMedia({reducedMotion:"no-preference"});
     await page.selectOption("#variant","mobile");
     await waitFor(()=>!document.querySelector("#hotspot").hidden&&document.querySelector("#counter").textContent==="2 / 3");
+    assert.equal(await page.locator("#hotspot svg").getAttribute("data-lucide"),"text-cursor-input");
+    assert.equal(await page.locator("#hotspot-counter").textContent(),"2 / 3");
     const frame=page.frameLocator("iframe");
     assert.equal(await frame.locator("input").inputValue(),"carrier");
     assert.equal(await frame.locator("script,img,[onclick]").count(),0);
