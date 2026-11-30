@@ -96,14 +96,14 @@ begin
         Capybara.app_host = "http://example.test"
       end
     RUBY
-    if app == "writebook"
+    if app == "writebook" || (app == "campfire" && repair_pin)
       patched += "\nrequire #{File.expand_path("writebook_cable_server.rb", __dir__).inspect}\nSpecdriveWritebookCableServer.start!\n"
     end
     File.binwrite(helper,patched)
     candidate_env = {"DOMSTRIDE_ASSETS"=>"bundle","DOMSTRIDE_PERFORMANCE_PROFILE"=>"compatible"}
     if app == "campfire" && repair_pin
       candidate_env["DOMSTRIDE_ASSET_WARNINGS"] = "direct-eval"
-      result[:candidate] = "SpecDrive compatible; asset bundle; explicit direct-eval warning allowance; patched upstream pin"
+      result[:candidate] = "SpecDrive compatible; asset bundle; explicit direct-eval warning allowance; patched upstream pin; real same-process Rails Action Cable async adapter"
     end
     if app == "writebook"
       candidate_env["SPECDRIVE_DOM_PROFILE"] = "fullscreen-detection-dialogs-scroll-intent-native-form"
