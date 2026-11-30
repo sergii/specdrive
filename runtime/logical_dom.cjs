@@ -91,7 +91,7 @@ function installScroll(win) {
 }
 
 // Scroll intent is observable, not a fabricated physical position.
-function installScrollIntent(win, state) {
+function installScrollIntent(win, state, { allowSmoothIntent = false } = {}) {
   let latest = null;
   state.logicalScroll = () => latest;
   if (typeof win.Element.prototype.scrollIntoView === "function") return;
@@ -103,7 +103,7 @@ function installScrollIntent(win, state) {
       const block = options.block ?? "start", inline = options.inline ?? "nearest", behavior = options.behavior ?? "auto";
       if (![block, inline].every(value => ["start","center","end","nearest"].includes(value))) throw new TypeError("Invalid scroll alignment");
       if (!["auto","instant","smooth"].includes(behavior)) throw new TypeError("Invalid scroll behavior");
-      if (behavior === "smooth") throw new Error("UNSUPPORTED_SMOOTH_SCROLL");
+      if (behavior === "smooth" && !allowSmoothIntent) throw new Error("UNSUPPORTED_SMOOTH_SCROLL");
       const path = [];
       for (let node = this; node.parentElement; node = node.parentElement)
         path.unshift(Array.prototype.indexOf.call(node.parentElement.children, node));
@@ -143,4 +143,4 @@ function installFullscreenDetection(win) {
     fullscreenEnabled: { configurable: true, get() { return false; } }
   });
 }
-module.exports = { installLogicalDOM, installFullscreenDetection, installDialogs };
+module.exports = { installLogicalDOM, installFullscreenDetection, installDialogs, installScrollIntent };
