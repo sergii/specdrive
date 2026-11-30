@@ -78,7 +78,7 @@ begin
     candidate_env = {"DOMSTRIDE_ASSETS"=>"bundle","DOMSTRIDE_PERFORMANCE_PROFILE"=>"compatible"}
     if app == "writebook"
       candidate_env["SPECDRIVE_DOM_PROFILE"] = "fullscreen-detection-dialogs-scroll-intent-native-form"
-      result[:candidate] = "SpecDrive compatible; asset bundle; experimental fullscreen detection, logical dialogs, scroll intent and explicit non-Turbo native form navigation"
+      result[:candidate] = "SpecDrive compatible; asset bundle; experimental fullscreen detection, logical dialogs, scroll intent, explicit non-Turbo native form navigation and document-scoped Blob URLs (no image decoding)"
     end
     result[:phases][:specdrive] = run(output,"specdrive",command,env: candidate_env)
   end
