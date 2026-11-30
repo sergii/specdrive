@@ -1,0 +1,32 @@
+name: "03 Code Assurance"
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled]
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'ci:full' && github.event.label.name != 'ci:release' && format('-ignored-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  syntax:
+    name: "Ruby and JavaScript syntax"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: ${{ (github.event.action != 'labeled' && github.event.action != 'unlabeled' || github.event.label.name == 'ci:full' || github.event.label.name == 'ci:release') }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3.14'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+      - name: Execute check
+        shell: bash
+        run: |
+          git ls-files -z '*.rb' '*.gemspec' | xargs -0 -r -n 1 ruby -c
+          git ls-files -z '*.cjs' '*.mjs' | xargs -0 -r -n 1 node --check
+          echo 'Ruby/gemspec and CJS/MJS syntax only; no lint or SAST claim.' >> "$GITHUB_STEP_SUMMARY"

@@ -1,4 +1,4 @@
-name: Domstride CI and benchmark
+name: "04 Software Verification"
 on:
   push:
     branches: [main]

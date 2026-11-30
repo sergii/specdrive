@@ -1,4 +1,4 @@
-name: Specdrive isolated Viewer boundary
+name: "02 Architecture Assurance"
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled]
