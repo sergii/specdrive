@@ -119,6 +119,20 @@ class LogicalDOMTest < Minitest::Test
     end
   end
 
+  def test_smooth_scroll_intent_is_not_animation_or_layout
+    skip "Logical DOM profile requires Node/jsdom" if ENV["DOMSTRIDE_RUNTIME"] == "bun" || ENV["DOMSTRIDE_ENGINE"] == "happy-dom"
+    Domstride::Session.open(dom_profile: "fullscreen-detection-dialogs-scroll-intent") do |page|
+      page.mount_html('<p id="target">New section</p>')
+      page.execute_script('document.getElementById("target").scrollIntoView({behavior:"smooth",block:"center"})')
+      state = page.call("logical_scroll_state")
+      assert_equal "smooth", state.fetch("behavior")
+      assert_equal "center", state.fetch("block")
+      assert_equal 0, page.evaluate_script("window.scrollY")
+      page.mount_html("<p>Next document</p>")
+      assert_nil page.call("logical_scroll_state")
+    end
+  end
+
   def test_invalid_profile
     assert_raises(ArgumentError) { Domstride::Session.new(dom_profile: "unknown") }
   end
