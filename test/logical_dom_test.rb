@@ -98,6 +98,27 @@ class LogicalDOMTest < Minitest::Test
     end
   end
 
+  def test_fullscreen_detection_and_dialogs_compose
+    skip "Logical DOM profile requires Node/jsdom" if ENV["DOMSTRIDE_RUNTIME"] == "bun" || ENV["DOMSTRIDE_ENGINE"] == "happy-dom"
+    Domstride::Session.open(dom_profile: "fullscreen-detection-dialogs") do |page|
+      page.mount_html('<dialog id="menu">Menu</dialog><p id="events">0</p>')
+      assert_equal "function", page.evaluate_script("typeof document.body.requestFullscreen")
+      page.execute_script(<<~JS)
+        const menu = document.getElementById("menu");
+        menu.addEventListener("close", () => document.getElementById("events").textContent = "1");
+        menu.close();
+        menu.show();
+      JS
+      assert_equal true, page.evaluate_script('document.getElementById("menu").open')
+      page.execute_script('document.getElementById("menu").close("saved")')
+      assert_equal false, page.evaluate_script('document.getElementById("menu").open')
+      assert_equal "saved", page.evaluate_script('document.getElementById("menu").returnValue')
+      assert page.wait_for_text("#events", "1")
+      page.mount_html('<dialog id="menu">New document</dialog>')
+      assert_equal false, page.evaluate_script('document.getElementById("menu").open')
+    end
+  end
+
   def test_invalid_profile
     assert_raises(ArgumentError) { Domstride::Session.new(dom_profile: "unknown") }
   end
