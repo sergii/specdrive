@@ -54,6 +54,35 @@ class FormsTest < Minitest::Test
     end
   end
 
+  def test_focus_aware_editor_typing_and_cancelable_keyboard_actions
+    skip "Focus-aware profile requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
+    Capybara.register_driver(:specdrive_editing_test) { |app| Specdrive::CapybaraAdapter::Driver.new(app, interaction_profile: "focus-aware") }
+    html = <<~HTML
+      <div id="editor" contenteditable="true" tabindex="0"></div><output id="events"></output>
+      <script>
+        const editor = document.getElementById("editor"), events = document.getElementById("events");
+        editor.addEventListener("keydown", e => {
+          if (["Enter","Tab","ArrowUp"].includes(e.key)) {
+            events.textContent += e.key + ":" + e.ctrlKey + ";";
+            e.preventDefault();
+          }
+        });
+        editor.addEventListener("beforeinput", e => { if (e.data === "x") e.preventDefault(); });
+      </script>
+    HTML
+    page = Capybara::Session.new(:specdrive_editing_test, ->(_) { [200, {"content-type" => "text/html"}, [html]] })
+    page.visit("/")
+    editor = page.find(:css, "#editor")
+    editor.send_keys("abx", :up, :tab, [:control, :enter])
+    assert_equal "ab", editor.text
+    assert_equal "ArrowUp:false;Tab:false;Enter:true;", page.find(:css, "#events").text
+    assert_equal "editor", page.evaluate_script("document.activeElement.id")
+    assert_raises(Capybara::NotSupportedByDriverError) { editor.send_keys([:control, "a"]) }
+    assert_raises(Capybara::NotSupportedByDriverError) { editor.send_keys(:backspace) }
+  ensure
+    page&.driver&.quit
+  end
+
   def test_binary_multipart_fetch_from_attached_file
     skip "File inputs require Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
     contents = [0, 255, 128, 65, 10].pack("C*")
