@@ -31,13 +31,33 @@ module Specdrive
       @settings = settings.freeze
       @assets = settings[:assets]
       @asset_warnings = settings[:asset_warnings]
+      @stylesheet_profile = settings[:stylesheet_profile]
+      raise ArgumentError, "Unknown stylesheet profile" unless %w[off desktop-linked].include?(@stylesheet_profile)
+      if @stylesheet_profile != "off" && (runtime != "node" || engine != "jsdom31" || @assets != "bundle" || settings[:media_profile] != "static-desktop" || !app)
+        raise ArgumentError, "Desktop stylesheet profile requires Node/jsdom31, bundled Rack assets and static desktop media"
+      end
       @observer_profile = settings[:observer_profile]
-      raise ArgumentError, "Unknown observer profile" unless %w[off manual logical-visible].include?(@observer_profile)
+      raise ArgumentError, "Unknown observer profile" unless %w[off manual logical-visible logical-visible-manual-resize].include?(@observer_profile)
       if @observer_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
         raise ArgumentError, "Observer profile requires Node/jsdom"
       end
+      @range_geometry = settings[:range_geometry]
+      raise ArgumentError, "Unknown range geometry profile" unless %w[off empty-layout].include?(@range_geometry)
+      if @range_geometry != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
+        raise ArgumentError, "Empty range geometry requires Node/jsdom"
+      end
+      @interaction_profile = settings[:interaction_profile]
+      raise ArgumentError, "Unknown interaction profile" unless %w[off focus-aware].include?(@interaction_profile)
+      if @interaction_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
+        raise ArgumentError, "Focus-aware interaction profile requires Node/jsdom"
+      end
+      @form_profile = settings[:form_profile]
+      raise ArgumentError, "Unknown form profile" unless %w[off face-proxy].include?(@form_profile)
+      if @form_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
+        raise ArgumentError, "FACE profile requires Node/jsdom"
+      end
       @dom_profile = settings[:dom_profile]
-      raise ArgumentError, "Unknown DOM profile" unless %w[off logical].include?(@dom_profile)
+      raise ArgumentError, "Unknown DOM profile" unless %w[off logical logical-element-scroll fullscreen-detection fullscreen-detection-dialogs fullscreen-detection-dialogs-scroll-intent fullscreen-detection-dialogs-scroll-intent-native-form].include?(@dom_profile)
       if @dom_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
         raise ArgumentError, "Logical DOM profile requires Node/jsdom"
       end
@@ -117,7 +137,7 @@ module Specdrive
 
     def mount_html(html, url: "https://example.test/", bridge: false)
       # Only explicitly marked final classic scripts are eligible.
-      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
+      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, stylesheet_profile: @stylesheet_profile, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, form_profile: @form_profile, interaction_profile: @interaction_profile, range_geometry: @range_geometry, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
       match = @bundle_cache != "off" && /<script data-domstride-cache="bundle">([^<]*(?:<(?!\/script\b)[^<]*)*)<\/script>\s*<\/body>\s*<\/html>\s*\z/i.match(html)
       return call("mount", html: html, url: url, bridge: bridge, **clock_options) unless match
 

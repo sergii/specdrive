@@ -1,0 +1,107 @@
+# Full original system-suite parity on disposable, pinned SQLite reference apps.
+require "json"
+require "fileutils"
+require "digest"
+require "tmpdir"
+
+app, revision, output = ARGV
+abort "Expected Campfire or Writebook test checkout" unless %w[campfire writebook].include?(app) && ENV["RAILS_ENV"] == "test"
+abort "Wrong checkout" unless IO.popen(["git","rev-parse","HEAD"], &:read).strip == revision
+abort "CI-only disposable checkout required" unless ENV["CI"] == "true" && File.basename(Dir.pwd) == "upstream"
+output = File.expand_path(output)
+FileUtils.mkdir_p(output)
+paths = Dir["test/system/**/*_test.rb"].sort
+abort "No original system files" if paths.empty?
+digests = -> { paths.to_h { |p| [p, Digest::SHA256.file(p).hexdigest] } }
+original_digests = digests.call
+helper = "test/application_system_test_case.rb"
+original = File.binread(helper)
+abort "Unexpected Selenium driver" unless original.match?(/driven_by :selenium, using: :headless_chrome/)
+result = {app: app, revision: revision, ruby: RUBY_VERSION, files: original_digests,
+  baseline: "Selenium Chrome; fresh browser per test teardown workaround", candidate: "SpecDrive compatible; asset bundle",
+  timing: "Single ordered full-suite process elapsed time including Rails boot; not a tuning benchmark", phases: {}}
+save = -> { File.write(File.join(output,"result.json"),JSON.pretty_generate(result)) }
+def run(output, label, command, env: {})
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  log = File.join(output, "#{label}.log")
+  status = File.open(log,"w") do |io|
+    _, s = Process.wait2(Process.spawn(env,"timeout","--kill-after=15s","900s",*command,out:io,err:[:child,:out]))
+    s
+  end
+  content = File.read(log)
+  summary = content.scan(/(\d+) runs, (\d+) assertions, (\d+) failures, (\d+) errors, (\d+) skips/).last
+  puts "#{label}: #{status.exitstatus}"
+  puts content.lines.last(70).join
+  {exit_code: status.exitstatus || 128 + status.termsig.to_i, elapsed_seconds: Process.clock_gettime(Process::CLOCK_MONOTONIC)-started,
+   summary: summary && %w[runs assertions failures errors skips].zip(summary.map(&:to_i)).to_h}
+end
+def passed?(p)
+  s = p && p[:summary]
+  p && p[:exit_code] == 0 && s && s["runs"] > 0 && s["assertions"] > 0 && s.values_at("failures","errors","skips") == [0,0,0]
+end
+begin
+  result[:phases][:setup] = run(output,"setup",["bin/rails","db:setup"])
+  save.call
+  abort "Database setup failed" unless result[:phases][:setup][:exit_code] == 0
+  # Snapshot the freshly initialized local SQLite database and storage once.
+  # Do not repeat db:reset: the pinned apps hit schema-load FK errors.
+  db = "storage/db/test.sqlite3"
+  abort "Unexpected DB or storage symlink" unless File.file?(db) && File.realpath(db) == File.expand_path(db) && File.realpath("storage") == File.expand_path("storage")
+  abort "Unexpected SQLite databases" unless Dir["storage/db/*.sqlite3"].sort == [db]
+  require "sqlite3"
+  SQLite3::Database.new(db) do |sqlite|
+    abort "Initial checkpoint blocked" unless sqlite.execute("PRAGMA wal_checkpoint(TRUNCATE)").first.first == 0
+    abort "Initial DB integrity failed" unless sqlite.execute("PRAGMA integrity_check") == [["ok"]]
+    abort "Initial FK violation" unless sqlite.execute("PRAGMA foreign_key_check").empty?
+  end
+  Dir.mktmpdir("specdrive-baseline-") do |tmp|
+    snapshot = File.join(tmp,"storage")
+    FileUtils.cp_r("storage",snapshot)
+    command = ["bin/rails","test",*paths,"--seed","12345","--verbose"]
+    shim = File.expand_path("fresh_browser_reset.rb",__dir__)
+    result[:phases][:selenium] = run(output,"selenium",command,env:{"RUBYOPT"=>[ENV["RUBYOPT"],"-r#{shim}"].compact.join(" ")})
+    save.call
+    # The previous child process has exited. Replace storage only in the disposable checkout.
+    FileUtils.rm_rf("storage")
+    FileUtils.cp_r(snapshot,"storage")
+    abort "DB restore mismatch" unless Digest::SHA256.file(db).hexdigest == Digest::SHA256.file(File.join(snapshot,"db/test.sqlite3")).hexdigest
+    patched = original + <<~RUBY
+
+      require "domstride/rails"
+      class ApplicationSystemTestCase
+        include Domstride::RailsSystemTestSupport
+        driven_by :domstride
+        Capybara.app_host = "http://example.test"
+      end
+    RUBY
+    if app == "writebook"
+      patched += "\nrequire #{File.expand_path("writebook_cable_server.rb", __dir__).inspect}\nSpecdriveWritebookCableServer.start!\n"
+    end
+    File.binwrite(helper,patched)
+    candidate_env = {"DOMSTRIDE_ASSETS"=>"bundle","DOMSTRIDE_PERFORMANCE_PROFILE"=>"compatible"}
+    if app == "writebook"
+      candidate_env["SPECDRIVE_DOM_PROFILE"] = "fullscreen-detection-dialogs-scroll-intent-native-form"
+      candidate_env["SPECDRIVE_FORM_PROFILE"] = "face-proxy"
+      result[:candidate] = "SpecDrive compatible; asset bundle; experimental fullscreen detection, logical dialogs, scroll intent, explicit non-Turbo native form navigation and document-scoped Blob URLs (no image decoding); existing FACE proxy and real loopback Rails Action Cable async adapter"
+    end
+    result[:phases][:specdrive] = run(output,"specdrive",command,env: candidate_env)
+  end
+  a,b = result[:phases].values_at(:selenium,:specdrive)
+  result[:status] = if !passed?(a)
+    "selenium_baseline_failed"
+  elsif !passed?(b)
+    "specdrive_failed"
+  elsif a[:summary] != b[:summary]
+    "counts_differ"
+  else
+    "full_system_suite_passed"
+  end
+  result[:speedup] = a[:elapsed_seconds]/b[:elapsed_seconds] if result[:status] == "full_system_suite_passed"
+ensure
+  File.binwrite(helper,original)
+  result[:original_tests_unchanged] = original_digests == digests.call && paths == Dir["test/system/**/*_test.rb"].sort
+  result[:helper_restored] = File.binread(helper) == original
+  save.call
+  puts JSON.pretty_generate(result)
+end
+abort "Full suite parity not verified" unless result[:status] == "full_system_suite_passed" && result[:original_tests_unchanged] && result[:helper_restored]

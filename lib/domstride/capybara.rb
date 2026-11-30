@@ -191,10 +191,29 @@ module Specdrive
             arg.ensure_current_generation!
             { kind: "element", handle: arg.native }
           else
-            { kind: "json", value: Specdrive::Session.json_script_argument(arg) }
+            { kind: "json", value: Specdrive::Session.json_script_argument(normalize_script_hash_keys(arg)) }
           end
         end
       end
+
+      # Capybara passes symbol-keyed option hashes to execute_script (e.g. attach_file).
+      # Normalize only string and symbol keys; reject collisions rather than losing data.
+      def normalize_script_hash_keys(value)
+        case value
+        when Array
+          value.map { |item| normalize_script_hash_keys(item) }
+        when Hash
+          value.each_with_object({}) do |(key, item), result|
+            raise ArgumentError, "Script argument keys must be strings or symbols" unless key.is_a?(String) || key.is_a?(Symbol)
+            key = key.to_s
+            raise ArgumentError, "Duplicate script argument key: #{key}" if result.key?(key)
+            result[key] = normalize_script_hash_keys(item)
+          end
+        else
+          value
+        end
+      end
+      private :normalize_script_hash_keys
 
       def diagnostics
         {
@@ -300,6 +319,7 @@ module Specdrive
 
       KEY_NAMES = {
         backspace: "Backspace", delete: "Delete", left: "ArrowLeft", right: "ArrowRight",
+        arrow_left: "ArrowLeft", arrow_right: "ArrowRight",
         home: "Home", end: "End", enter: "Enter", return: "Enter", escape: "Escape", tab: "Tab"
       }.freeze
 

@@ -154,4 +154,164 @@ async function nodeFormData(win, form) {
   return output;
 }
 
-module.exports = { selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, MAX_UPLOAD };
+// Opt-in native form navigation for explicitly Turbo-disabled forms.
+// jsdom's pinned implementation dispatches submit and then reports navigation
+// as unimplemented. Use the same internal event dispatcher, not a listener
+// that would race application preventDefault handlers.
+const navigationDocuments = new WeakMap();
+const patchedEngines = new Set();
+function installNativeFormNavigation(win, state, engine) {
+  const version = require(engine + "/package.json").version;
+  if (!["26.1.0", "31.0.0"].includes(version)) throw new Error("UNSUPPORTED_NATIVE_FORM_ENGINE_VERSION");
+  const root = engine + "/lib/jsdom/living/";
+  const utils = require(engine + (version === "26.1.0" ? "/lib/jsdom/living/generated/utils.js" : "/lib/generated/idl/utils.js"));
+  const SubmitEvent = require(engine + (version === "26.1.0" ? "/lib/jsdom/living/generated/SubmitEvent.js" : "/lib/generated/idl/SubmitEvent.js"));
+  const { fireAnEvent } = require(root + "helpers/events.js");
+  const { isSubmitButton } = require(root + "helpers/form-controls.js");
+  const prototype = require(root + "nodes/HTMLFormElement-impl.js").implementation.prototype;
+  navigationDocuments.set(utils.implForWrapper(win.document), { win, state });
+  if (patchedEngines.has(engine)) return;
+  const original = prototype.requestSubmit;
+  const submitting = new WeakSet();
+  prototype.requestSubmit = function(submitter = null) {
+    const context = navigationDocuments.get(this._ownerDocument);
+    const form = utils.wrapperForImpl(this);
+    if (!context || form.getAttribute("data-turbo") !== "false") return original.call(this, submitter);
+    const { win, state } = context;
+    if (submitter !== null && !isSubmitButton(submitter)) throw new TypeError("The specified element is not a submit button");
+    if (submitter !== null && submitter.form !== this) throw new win.DOMException("The specified element is not owned by this form element", "NotFoundError");
+    if (!form.isConnected || submitting.has(this)) return;
+    const button = submitter === null ? null : utils.wrapperForImpl(submitter);
+    submitting.add(this);
+    try {
+      if (!form.noValidate && !button?.formNoValidate && !this.reportValidity()) return;
+      if (!fireAnEvent("submit", this, SubmitEvent, { bubbles: true, cancelable: true, submitter })) return;
+      if (!form.isConnected) return;
+      if (state.disposed || !state.acceptNavigation || state.nativeNavigation) throw new Error("UNSUPPORTED_NATIVE_FORM_NAVIGATION_TIMING");
+      const attr = (name, fallback) => button?.hasAttribute("form" + name) ? button.getAttribute("form" + name) : fallback;
+      const method = attr("method", form.method).toUpperCase();
+      const enctype = attr("enctype", form.enctype).toLowerCase();
+      const target = attr("target", form.getAttribute("target") ?? win.document.querySelector("base[target]")?.getAttribute("target") ?? "");
+      if (!["GET", "POST"].includes(method) || enctype !== "application/x-www-form-urlencoded" || !["", "_self"].includes(target.toLowerCase())) throw new Error("UNSUPPORTED_NATIVE_FORM_OPTIONS");
+      if (button?.type === "image" || Array.from(form.elements).some(control => control.type === "file" && control.name && !control.matches(":disabled"))) throw new Error("UNSUPPORTED_NATIVE_FORM_FILE_OR_IMAGE");
+      if (form.acceptCharset && !/^utf-8$/i.test(form.acceptCharset.trim())) throw new Error("UNSUPPORTED_NATIVE_FORM_CHARSET");
+      const action = attr("action", form.action);
+      const url = new win.URL(action || win.location.href, win.document.baseURI);
+      if (url.origin !== win.location.origin || url.username || url.password || url.hash) throw new Error("UNSUPPORTED_NATIVE_FORM_DESTINATION");
+      const formData = button ? new win.FormData(form, button) : new win.FormData(form);
+      const params = new win.URLSearchParams();
+      const normalize = value => value.replace(/\r\n|\r|\n/g, "\r\n");
+      for (const [key, value] of formData) {
+        if (typeof value !== "string") throw new Error("UNSUPPORTED_NATIVE_FORM_FILE");
+        params.append(normalize(key), normalize(value));
+      }
+      const body = params.toString();
+      if (Buffer.byteLength(body) > MAX_UPLOAD) throw new Error("Native form body limit exceeded");
+      if (method === "GET") url.search = body;
+      state.nativeNavigation = { url: url.href, method, body: method === "POST" ? body : null };
+    } finally {
+      submitting.delete(this);
+    }
+  };
+  patchedEngines.add(engine);
+}
+
+// Document-scoped object URLs backed by actual Blob data, not a simulated
+// image decoder. No synthetic load/animation events or external requests.
+function installBlobURLs(win, state) {
+  if (!win.Blob || !win.URL) throw new Error("UNSUPPORTED_BLOB_URL_API");
+  if (typeof win.URL.createObjectURL === "function" || typeof win.URL.revokeObjectURL === "function") throw new Error("UNSUPPORTED_EXISTING_BLOB_URL_IMPLEMENTATION");
+  const { randomUUID } = require("node:crypto");
+  const blobs = new Map();
+  let size = 0;
+  Object.defineProperties(win.URL, {
+    createObjectURL: { configurable: true, writable: true, value(blob) {
+      if (!(blob instanceof win.Blob)) throw new win.TypeError("Expected Blob");
+      if (state.disposed) throw new Error("Document disposed");
+      if (blobs.size >= 64 || size + blob.size > 2 * MAX_UPLOAD) throw new Error("Blob URL registry limit exceeded");
+      const url = "blob:" + win.location.origin + "/" + randomUUID();
+      blobs.set(url, blob);
+      size += blob.size;
+      return url;
+    } },
+    revokeObjectURL: { configurable: true, writable: true, value(url) {
+      const key = String(url);
+      const blob = blobs.get(key);
+      if (blob) { blobs.delete(key); size -= blob.size; }
+    } }
+  });
+  state.fetchBlobURL = async request => {
+    if (!["GET", "HEAD"].includes(request.method) || request.headers.has("range")) throw new TypeError("Unsupported blob URL request");
+    const key = new URL(request.url);
+    key.hash = "";
+    const blob = blobs.get(key.href);
+    if (!blob || state.disposed) throw new TypeError("Blob URL unavailable");
+    request.signal.throwIfAborted();
+    let bytes = null;
+    if (request.method === "GET") {
+      bytes = await new Promise((resolve, reject) => {
+        const reader = new win.FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error("Blob read failed"));
+        reader.onabort = () => reject(new win.DOMException("Blob read aborted", "AbortError"));
+        reader.readAsArrayBuffer(blob);
+      });
+    }
+    request.signal.throwIfAborted();
+    if (state.disposed) throw new TypeError("Blob URL unavailable");
+    const response = new Response(bytes, { headers: { "content-type": blob.type, "content-length": String(blob.size) } });
+    Object.defineProperty(response, "url", { value: request.url });
+    return response;
+  };
+  state.clearBlobURLs = () => { blobs.clear(); size = 0; };
+}
+
+// Logical user activation only. Do not patch HTMLElement.click or fabricate
+// pointer coordinates, hit testing, or trusted browser events.
+function focusForActivation(node) {
+  if (!node.isConnected || node.matches(":disabled") || node.closest("[inert]")) return false;
+  const target = node.closest("button, input, textarea, select, a[href], [tabindex], [contenteditable=true], [contenteditable=''], [contenteditable=plaintext-only]");
+  if (target && !target.matches(":disabled, input[type=hidden]") && typeof target.focus === "function") {
+    if (target.closest("[hidden]")) return false;
+    target.focus();
+  }
+  return true;
+}
+function activate(node, focusAware = false) {
+  if (!focusAware || focusForActivation(node)) node.click();
+  return true;
+}
+
+// Capybara Selenium 3.40 clicks non-editable hosts before its contenteditable
+// check, and types only when the target itself is editable. Keep this narrow
+// compatibility path distinct from text editing or invoking a custom setter.
+function clickNonEditableFormHost(win, node, value, focusAware = false) {
+  if (typeof value !== "string" || !node.isConnected) return false;
+  const ctor = win.customElements.get(node.localName);
+  if (!ctor || !(node instanceof ctor) || ctor.formAssociated !== true) return false;
+  if (node.matches(":disabled") || node.hasAttribute("disabled") || node.hasAttribute("readonly")) return false;
+  let descriptor;
+  for (let proto = ctor.prototype; proto && proto !== win.HTMLElement.prototype; proto = Object.getPrototypeOf(proto)) {
+    descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+    if (descriptor) break;
+  }
+  if (!descriptor || typeof descriptor.get !== "function" || typeof descriptor.set !== "function") return false;
+  // Inherited editable hosts and designMode need real editing semantics.
+  if (String(win.document.designMode).toLowerCase() === "on" || node.isContentEditable === true) return false;
+  for (let current = node; current; current = current.parentElement) {
+    const attr = current.getAttribute("contenteditable")?.toLowerCase();
+    if (attr === "false") break;
+    if (["", "true", "plaintext-only"].includes(attr)) return false;
+  }
+  const editable = Array.from(node.querySelectorAll('[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]'));
+  if (!editable.length) return false;
+  if (focusAware) {
+    // Only a unique explicit editable root is supported. No guessing a hit target.
+    if (editable.length !== 1 || editable[0].closest("[inert], [hidden]") || !focusForActivation(editable[0])) return false;
+    if (win.document.activeElement !== editable[0]) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
+  }
+  node.click();
+  return true;
+}
+
+module.exports = { activate, clickNonEditableFormHost, selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, installNativeFormNavigation, installBlobURLs, MAX_UPLOAD };

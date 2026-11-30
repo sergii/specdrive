@@ -5,7 +5,7 @@ const { VirtualClock } = require("./virtual_clock.cjs");
 const forms = require("./forms.cjs");
 const { installWebSocket } = require("./websocket.cjs");
 const { installStaticMedia } = require("./media.cjs");
-const { installLogicalDOM } = require("./logical_dom.cjs");
+const { installLogicalDOM, installFullscreenDetection, installDialogs, installScrollIntent, installEmptyRangeGeometry } = require("./logical_dom.cjs");
 const { installObservers } = require("./observers.cjs");
 let pageState;
 let commandPhases = null;
@@ -119,7 +119,7 @@ function nodeAction(message) {
     case "disabled": return node.matches(":disabled");
     case "checked": return Boolean(node.checked);
     case "selected": return Boolean(node.selected);
-    case "click": node.click(); return true;
+    case "click": return forms.activate(node, pageState?.interactionProfile === "focus-aware");
     case "select_option": return forms.selectOption(window, node, true);
     case "unselect_option": return forms.selectOption(window, node, false);
     case "send_keys": return forms.sendKeys(window, node, message.keys);
@@ -131,14 +131,15 @@ function nodeAction(message) {
         if (typeof message.value !== "boolean" || (node.type === "radio" && !message.value)) throw new Error("UNSUPPORTED_SET");
         if (node.matches(":disabled")) throw new Error("Element is disabled");
         // Preserve native activation events and radio-group behavior.
-        if (node.checked !== message.value) node.click();
+        if (node.checked !== message.value) forms.activate(node, pageState?.interactionProfile === "focus-aware");
         return true;
       }
+      if (pageState?.formProfile === "face-proxy" && forms.clickNonEditableFormHost(window, node, message.value, pageState?.interactionProfile === "focus-aware")) return true;
       if (!["INPUT", "TEXTAREA"].includes(node.tagName) || ["checkbox", "radio", "file", "button", "submit"].includes(node.type)) throw new Error("UNSUPPORTED_SET");
       if (node.disabled || node.readOnly) throw new Error("Element is disabled or readonly");
-      if (pageState?.domProfile === "logical") node.focus();
+      if (["logical", "logical-element-scroll"].includes(pageState?.domProfile)) node.focus();
       node.value = String(message.value);
-      if (pageState?.domProfile === "logical" && typeof node.selectionStart === "number") node.setSelectionRange(node.value.length, node.value.length);
+      if (["logical", "logical-element-scroll"].includes(pageState?.domProfile) && typeof node.selectionStart === "number") node.setSelectionRange(node.value.length, node.value.length);
       node.dispatchEvent(new window.Event("input", { bubbles: true }));
       node.dispatchEvent(new window.Event("change", { bubbles: true }));
       return true;
@@ -186,6 +187,7 @@ function installBridge(win, state) {
     if (win.FormData && options.body instanceof win.FormData) options.body = await forms.nodeFormData(win, options.body);
     const req = input instanceof Request ? new Request(input, options) : new Request(new URL(typeof input === "string" ? input : input.url || input.href, win.location.href), options);
     req.signal.throwIfAborted();
+    if (req.url.startsWith("blob:") && state.fetchBlobURL) return await state.fetchBlobURL(req);
     let body = null, encoding = null;
     if (!["GET", "HEAD"].includes(req.method)) {
       if ((req.headers.get("content-type") || "").startsWith("multipart/form-data;")) {
@@ -258,13 +260,23 @@ function prepareWindow(win, bridge, state) {
   installErrorCapture(win);
   installConfirm(win);
   if (state.mediaProfile === "static-desktop") installStaticMedia(win);
-  if (state.domProfile === "logical") installLogicalDOM(win, state);
+  if (["logical", "logical-element-scroll"].includes(state.domProfile)) installLogicalDOM(win, state);
+  if (state.rangeGeometry === "empty-layout") installEmptyRangeGeometry(win);
+  if (["fullscreen-detection", "fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installFullscreenDetection(win);
+  if (["fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installDialogs(win);
+  // Record smooth scroll requests only; never synthesize animation or scroll completion.
+  if (["fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installScrollIntent(win, state, { allowSmoothIntent: true });
   if (bridge) {
     installBridge(win, state);
-    if (engine === "jsdom" || engine === "jsdom31") installOriginScroll(win);
+    if (state.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
+      forms.installNativeFormNavigation(win, state, engine);
+      forms.installBlobURLs(win, state);
+    }
+    if ((engine === "jsdom" || engine === "jsdom31") && state.domProfile !== "logical-element-scroll") installOriginScroll(win);
     if (state.websocketUrl && typeof win.WebSocket !== "function") throw new Error("UNSUPPORTED_WEBSOCKET_ENGINE");
     if (typeof win.WebSocket === "function") installWebSocket(win, state);
   }
+  if (state.formProfile === "face-proxy") state.disposeFormProfile = require("./element_internals.cjs").installFormInternalsPrototype(win);
   if (state.mode === "virtual") state.clock = new VirtualClock(win, state.epoch);
   if (state.observerProfile !== "off" && state.observerProfile) installObservers(win, state);
   // Observe before application scripts, including parser-time DOM changes.
@@ -406,7 +418,7 @@ function action(message) {
     case "node_action": return nodeAction(message);
     case "current_url": return window.location.href;
     case "html": return window.document.documentElement.outerHTML;
-    case "click": element(message.selector).click(); return true;
+    case "click": return forms.activate(element(message.selector), pageState?.interactionProfile === "focus-aware");
     case "fill": {
       const node = element(message.selector);
       node.value = message.value;
@@ -513,6 +525,23 @@ function scriptCommand(message) {
   return message.command === "evaluate_script" ? scriptValue(value) : true;
 }
 
+// Consume the queued navigation only after the triggering command and event
+// checkpoint succeed. A failed response is never retried.
+async function completeNativeNavigation() {
+  const state = pageState;
+  if (!state?.nativeNavigation) return;
+  const request = state.nativeNavigation;
+  state.nativeNavigation = null;
+  if (state.fetches || pending.size || confirmScope) throw new Error("UNSUPPORTED_NATIVE_FORM_CONCURRENT_WORK");
+  const headers = request.method === "POST" ? {"content-type":"application/x-www-form-urlencoded"} : {};
+  const reply = await rackRequest(request.url, request.method, headers, request.body);
+  if ([204, 205, 304].includes(reply.status) || !Object.entries(reply.headers).some(([key, value]) => key.toLowerCase() === "content-type" && /^text\/html(?:;|$)/i.test(value))) throw new Error("UNSUPPORTED_NATIVE_FORM_RESPONSE");
+  state.disposed = true;
+  await execute({ ...state.navigationMount, command: "mount", html: reply.body, url: reply.url, websocket_cookie: reply.websocket_cookie });
+  await turn();
+  checkJavaScript();
+}
+
 async function execute(message) {
   if (message.command === "memory_state") {
     // Metadata only. No forced GC, snapshots or application data.
@@ -528,6 +557,8 @@ async function execute(message) {
     if (pending.size || pageState?.fetches || confirmScope) throw new Error("UNSAFE_WORKER_RESET: outstanding work");
     if (window) {
       pageState.disposed = true;
+      pageState.disposeFormProfile?.();
+      pageState.clearBlobURLs?.();
       pageState.closeSockets?.();
       pageState.observer?.disconnect();
       pageState.clock?.timers.clear();
@@ -565,13 +596,16 @@ async function execute(message) {
         const reply = await rackRequest(url, "GET");
         if (typeof reply.websocket_cookie === "string") websocketCookie = reply.websocket_cookie;
         return reply;
-      }, message.asset_warnings, commandPhases, assetParser, assetVirtualConsole);
+      }, message.asset_warnings, commandPhases, assetParser, assetVirtualConsole, message.stylesheet_profile);
       prepared.html = resolved.html;
       moduleCode = resolved.moduleCode;
       importmapOutcome = resolved.importmapCache;
     }
     mark("mount.assets_total");
     if (window) {
+      pageState?.disposeFormProfile?.();
+      pageState?.clearBlobURLs?.();
+      if (pageState?.clearBlobURLs) pageState.disposed = true;
       pageState?.closeSockets?.();
       pageState?.observer?.disconnect();
       pageState?.clock?.timers.clear();
@@ -579,7 +613,12 @@ async function execute(message) {
     }
     mark("mount.close_previous");
     handles.clear(); identities = new WeakMap();
-    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, fetches: 0, activity: 0 };
+    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, rangeGeometry: message.range_geometry, fetches: 0, activity: 0 };
+    if (pageState.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
+      if (!message.bridge || message.clock === "virtual" || message.bundle) throw new Error("UNSUPPORTED_NATIVE_FORM_MOUNT");
+      const { html, bundle, ...options } = message;
+      pageState.navigationMount = options;
+    }
     window = createWindow(prepared.html, message.url || "https://example.test/", message.bridge, prepared.compiled, pageState);
     mark("mount.create_window");
     if (moduleCode) {
@@ -752,14 +791,19 @@ async function main() {
       const recording = startRecording(message);
       try {
         checkJavaScript();
+        const navState = pageState;
+        if (navState?.navigationMount) navState.acceptNavigation = ["click", "send_keys", "execute_script", "evaluate_script"].includes(message.command) || (message.command === "node_action" && ["click", "send_keys"].includes(message.operation));
         const value = await execute(message);
         // One event-loop checkpoint, not a deterministic timer/network drain.
         const mutating = ["mount", "click", "fill", "send_keys", "observer_intersection", "observer_resize", "execute_script", "evaluate_script"].includes(message.command) || (message.command === "node_action" && ["click", "set", "select_option", "unselect_option", "send_keys", "attach_files"].includes(message.operation));
         if (message.settling === "tracked" && mutating) await settle(pageState);
         else await turn();
+        if (navState) navState.acceptNavigation = false;
         checkJavaScript();
+        await completeNativeNavigation();
         send({ id: message.id, ok: true, value, ...(bundleOutcome ? { bundle_cache: bundleOutcome } : {}), ...(importmapOutcome ? { importmap_cache: importmapOutcome } : {}), ...timing(), ...finishRecording(message, recording) });
       } catch (error) {
+        if (pageState) { pageState.acceptNavigation = false; pageState.nativeNavigation = null; }
         // Prefer a captured JavaScript exception over a generic action failure.
         if (javascriptErrors.length) {
           try { checkJavaScript(); } catch (captured) { error = captured; }
@@ -770,6 +814,6 @@ async function main() {
   });
   await new Promise(resolve => lines.on("close", resolve));
   await queue;
-  if (window) { pageState?.closeSockets?.(); pageState?.observer?.disconnect(); pageState?.clock?.timers.clear(); await closeWindow(window); }
+  if (window) { pageState?.disposeFormProfile?.(); pageState?.clearBlobURLs?.(); pageState?.closeSockets?.(); pageState?.observer?.disconnect(); pageState?.clock?.timers.clear(); await closeWindow(window); }
 }
 main().catch(error => { process.stderr.write(error.stack + "\n"); process.exitCode = 1; });
