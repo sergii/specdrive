@@ -74,11 +74,15 @@ begin
         Capybara.app_host = "http://example.test"
       end
     RUBY
+    if app == "writebook"
+      patched += "\nrequire #{File.expand_path("writebook_cable_server.rb", __dir__).inspect}\nSpecdriveWritebookCableServer.start!\n"
+    end
     File.binwrite(helper,patched)
     candidate_env = {"DOMSTRIDE_ASSETS"=>"bundle","DOMSTRIDE_PERFORMANCE_PROFILE"=>"compatible"}
     if app == "writebook"
       candidate_env["SPECDRIVE_DOM_PROFILE"] = "fullscreen-detection-dialogs-scroll-intent-native-form"
-      result[:candidate] = "SpecDrive compatible; asset bundle; experimental fullscreen detection, logical dialogs, scroll intent, explicit non-Turbo native form navigation and document-scoped Blob URLs (no image decoding)"
+      candidate_env["SPECDRIVE_FORM_PROFILE"] = "face-proxy"
+      result[:candidate] = "SpecDrive compatible; asset bundle; experimental fullscreen detection, logical dialogs, scroll intent, explicit non-Turbo native form navigation and document-scoped Blob URLs (no image decoding); existing FACE proxy and real loopback Rails Action Cable async adapter"
     end
     result[:phases][:specdrive] = run(output,"specdrive",command,env: candidate_env)
   end
