@@ -36,6 +36,11 @@ module Specdrive
       if @observer_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
         raise ArgumentError, "Observer profile requires Node/jsdom"
       end
+      @form_profile = settings[:form_profile]
+      raise ArgumentError, "Unknown form profile" unless %w[off face-proxy].include?(@form_profile)
+      if @form_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
+        raise ArgumentError, "FACE profile requires Node/jsdom"
+      end
       @dom_profile = settings[:dom_profile]
       raise ArgumentError, "Unknown DOM profile" unless %w[off logical fullscreen-detection fullscreen-detection-dialogs fullscreen-detection-dialogs-scroll-intent fullscreen-detection-dialogs-scroll-intent-native-form].include?(@dom_profile)
       if @dom_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
@@ -117,7 +122,7 @@ module Specdrive
 
     def mount_html(html, url: "https://example.test/", bridge: false)
       # Only explicitly marked final classic scripts are eligible.
-      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
+      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, form_profile: @form_profile, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
       match = @bundle_cache != "off" && /<script data-domstride-cache="bundle">([^<]*(?:<(?!\/script\b)[^<]*)*)<\/script>\s*<\/body>\s*<\/html>\s*\z/i.match(html)
       return call("mount", html: html, url: url, bridge: bridge, **clock_options) unless match
 
