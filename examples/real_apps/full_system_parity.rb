@@ -114,9 +114,10 @@ begin
       candidate_env["SPECDRIVE_FORM_PROFILE"] = "face-proxy"
       candidate_env["SPECDRIVE_INTERACTION_PROFILE"] = "focus-aware"
       candidate_env["SPECDRIVE_RANGE_GEOMETRY"] = "empty-layout"
+      candidate_env["SPECDRIVE_CLIPBOARD_PROFILE"] = "synthetic-text"
       candidate_env["SPECDRIVE_MEDIA_PROFILE"] = "static-desktop"
       candidate_env["SPECDRIVE_DOM_PROFILE"] = "logical-element-scroll-smooth-intent"
-      result[:candidate] = "SpecDrive compatible; asset bundle; explicit direct-eval warning allowance; patched upstream pin; real same-process Rails Action Cable async adapter; logical intersection/manual resize observers; FACE proxy, focus-aware activation, empty range geometry and static desktop media (browser display mode; no installed PWA); logical element/window offsets and smooth scroll intent (no layout/animation)"
+      result[:candidate] = "SpecDrive compatible; asset bundle; explicit direct-eval warning allowance; patched upstream pin; real same-process Rails Action Cable async adapter; logical intersection/manual resize observers; FACE proxy, focus-aware activation, empty range geometry and static desktop media (browser display mode; no installed PWA); logical element/window offsets and smooth scroll intent (no layout/animation); synthetic text clipboard (no OS clipboard or default paste)"
     end
     if app == "writebook"
       candidate_env["SPECDRIVE_DOM_PROFILE"] = "fullscreen-detection-dialogs-scroll-intent-native-form"
