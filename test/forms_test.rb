@@ -83,6 +83,50 @@ class FormsTest < Minitest::Test
     page&.driver&.quit
   end
 
+  def test_synthetic_clipboard_transfers_only_explicit_string_payloads
+    skip "Synthetic clipboard requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
+    Specdrive::Session.open(clipboard_profile: "synthetic-text") do |page|
+      page.mount_html(<<~HTML)
+        <div id="editor" contenteditable="true"></div><output id="result"></output>
+        <script>
+          document.getElementById("editor").addEventListener("paste", event => {
+            const data = event.clipboardData;
+            document.getElementById("result").textContent = JSON.stringify([
+              data.getData("text/plain"), data.getData("text/html"), data.types,
+              data.files.length, data.items[0].kind, event.isTrusted
+            ]);
+            event.preventDefault();
+          });
+        </script>
+      HTML
+      assert_equal false, page.evaluate_script(<<~JS)
+        (() => {
+          const data = new DataTransfer();
+          data.setData("Text", "Hello");
+          data.setData("text/html", "<b>Hello</b>");
+          const event = new ClipboardEvent("paste", {bubbles:true,cancelable:true,clipboardData:data});
+          return document.getElementById("editor").dispatchEvent(event);
+        })()
+      JS
+      assert_equal ["Hello", "<b>Hello</b>", ["text/plain", "text/html"], 0, "string", false],
+        JSON.parse(page.text("#result"))
+      assert_equal "", page.text("#editor")
+      assert_equal ["", ["text/html"], "", 0, true], page.evaluate_script(<<~JS)
+        (() => {
+          const data = new DataTransfer();
+          data.setData("text/plain", "A");
+          data.setData("text/html", "B");
+          data.clearData("text");
+          const remaining = [data.getData("text/plain"), data.types];
+          data.clearData();
+          return [...remaining, data.getData("text/html"), data.types.length,
+            new ClipboardEvent("paste").clipboardData === null];
+        })()
+      JS
+    end
+    assert_raises(ArgumentError) { Specdrive::Session.new(clipboard_profile: "unknown") }
+  end
+
   def test_binary_multipart_fetch_from_attached_file
     skip "File inputs require Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
     contents = [0, 255, 128, 65, 10].pack("C*")
