@@ -124,12 +124,12 @@ class LogicalDOMTest < Minitest::Test
     Domstride::Session.open(dom_profile: "fullscreen-detection-dialogs-scroll-intent") do |page|
       page.mount_html('<p id="target">New section</p>')
       page.execute_script('document.getElementById("target").scrollIntoView({behavior:"smooth",block:"center"})')
-      state = page.call("logical_scroll_state")
+      state = page.send(:call, "logical_scroll_state")
       assert_equal "smooth", state.fetch("behavior")
       assert_equal "center", state.fetch("block")
       assert_equal 0, page.evaluate_script("window.scrollY")
       page.mount_html("<p>Next document</p>")
-      assert_nil page.call("logical_scroll_state")
+      assert_nil page.send(:call, "logical_scroll_state")
     end
   end
 
