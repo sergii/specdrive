@@ -216,4 +216,54 @@ function installNativeFormNavigation(win, state, engine) {
   patchedEngines.add(engine);
 }
 
-module.exports = { selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, installNativeFormNavigation, MAX_UPLOAD };
+// Document-scoped object URLs backed by actual Blob data, not a simulated
+// image decoder. No synthetic load/animation events or external requests.
+function installBlobURLs(win, state) {
+  if (!win.Blob || !win.URL) throw new Error("UNSUPPORTED_BLOB_URL_API");
+  if (typeof win.URL.createObjectURL === "function" || typeof win.URL.revokeObjectURL === "function") throw new Error("UNSUPPORTED_EXISTING_BLOB_URL_IMPLEMENTATION");
+  const { randomUUID } = require("node:crypto");
+  const blobs = new Map();
+  let size = 0;
+  Object.defineProperties(win.URL, {
+    createObjectURL: { configurable: true, writable: true, value(blob) {
+      if (!(blob instanceof win.Blob)) throw new win.TypeError("Expected Blob");
+      if (state.disposed) throw new Error("Document disposed");
+      if (blobs.size >= 64 || size + blob.size > 2 * MAX_UPLOAD) throw new Error("Blob URL registry limit exceeded");
+      const url = "blob:" + win.location.origin + "/" + randomUUID();
+      blobs.set(url, blob);
+      size += blob.size;
+      return url;
+    } },
+    revokeObjectURL: { configurable: true, writable: true, value(url) {
+      const key = String(url);
+      const blob = blobs.get(key);
+      if (blob) { blobs.delete(key); size -= blob.size; }
+    } }
+  });
+  state.fetchBlobURL = async request => {
+    if (!["GET", "HEAD"].includes(request.method) || request.headers.has("range")) throw new TypeError("Unsupported blob URL request");
+    const key = new URL(request.url);
+    key.hash = "";
+    const blob = blobs.get(key.href);
+    if (!blob || state.disposed) throw new TypeError("Blob URL unavailable");
+    request.signal.throwIfAborted();
+    let bytes = null;
+    if (request.method === "GET") {
+      bytes = await new Promise((resolve, reject) => {
+        const reader = new win.FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error("Blob read failed"));
+        reader.onabort = () => reject(new win.DOMException("Blob read aborted", "AbortError"));
+        reader.readAsArrayBuffer(blob);
+      });
+    }
+    request.signal.throwIfAborted();
+    if (state.disposed) throw new TypeError("Blob URL unavailable");
+    const response = new Response(bytes, { headers: { "content-type": blob.type, "content-length": String(blob.size) } });
+    Object.defineProperty(response, "url", { value: request.url });
+    return response;
+  };
+  state.clearBlobURLs = () => { blobs.clear(); size = 0; };
+}
+
+module.exports = { selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, installNativeFormNavigation, installBlobURLs, MAX_UPLOAD };
