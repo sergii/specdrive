@@ -1,0 +1,93 @@
+name: Real application full system-suite parity
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/real-app-suite-parity.yml'
+      - 'examples/real_apps/full_system_parity.rb'
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'ci:full' && github.event.label.name != 'ci:release' && format('-ignored-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: campfire
+            repository: basecamp/once-campfire
+            revision: 945c22f141795e910e2822d386a94c5686bf7bdc
+            ruby: '4.0.10'
+          - app: writebook
+            repository: basecamp/writebook
+            revision: f14775fc932457050554083be589f5ab89fdeed3
+            ruby: '3.4.13'
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      RAILS_ENV: test
+      REDIS_URL: redis://127.0.0.1:6379/0
+      PARALLEL_WORKERS: '1'
+      CI_PROGRESS_BAR: '0'
+      DOMSTRIDE_PERFORMANCE_PROFILE: compatible
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.revision }}
+          path: upstream
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          working-directory: upstream
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Prepare discovery environment
+        shell: bash
+        run: |
+          mkdir -p real-app-results
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libsqlite3-dev sqlite3 libvips libmysqlclient-dev ffmpeg libjemalloc2
+          npm ci --no-audit --no-fund
+          google-chrome --version
+          chromedriver --version
+      - name: Install upstream dependencies and local gem
+        working-directory: upstream
+        shell: bash
+        run: |
+          set -o pipefail
+          printf '\n# Domstride discovery only\ngem "specdrive", path: "%s"\n' "$GITHUB_WORKSPACE" >> Gemfile
+          bundle config unset frozen
+          bundle install 2>&1 | tee "$GITHUB_WORKSPACE/real-app-results/bundle.log"
+      - name: Full original system suite
+        working-directory: upstream
+        shell: bash
+        run: |
+          bundle exec ruby "$GITHUB_WORKSPACE/examples/real_apps/full_system_parity.rb" "${{ matrix.app }}" "${{ matrix.revision }}" "$GITHUB_WORKSPACE/real-app-results"
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f real-app-results/result.json ]]; then
+            { echo '### Full system suite parity outcome'; echo '~~~json'; cat real-app-results/result.json; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Discovery infrastructure or bundle setup blocked before tests.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-app-suite-${{ matrix.app }}
+          path: real-app-results/
