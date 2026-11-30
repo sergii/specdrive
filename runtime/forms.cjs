@@ -154,4 +154,66 @@ async function nodeFormData(win, form) {
   return output;
 }
 
-module.exports = { selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, MAX_UPLOAD };
+// Opt-in native form navigation for explicitly Turbo-disabled forms.
+// jsdom's pinned implementation dispatches submit and then reports navigation
+// as unimplemented. Use the same internal event dispatcher, not a listener
+// that would race application preventDefault handlers.
+const navigationDocuments = new WeakMap();
+const patchedEngines = new Set();
+function installNativeFormNavigation(win, state, engine) {
+  const version = require(engine + "/package.json").version;
+  if (!["26.1.0", "31.0.0"].includes(version)) throw new Error("UNSUPPORTED_NATIVE_FORM_ENGINE_VERSION");
+  const root = engine + "/lib/jsdom/living/";
+  const utils = require(engine + (version === "26.1.0" ? "/lib/jsdom/living/generated/utils.js" : "/lib/generated/idl/utils.js"));
+  const SubmitEvent = require(engine + (version === "26.1.0" ? "/lib/jsdom/living/generated/SubmitEvent.js" : "/lib/generated/idl/SubmitEvent.js"));
+  const { fireAnEvent } = require(root + "helpers/events.js");
+  const { isSubmitButton } = require(root + "helpers/form-controls.js");
+  const prototype = require(root + "nodes/HTMLFormElement-impl.js").implementation.prototype;
+  navigationDocuments.set(utils.implForWrapper(win.document), { win, state });
+  if (patchedEngines.has(engine)) return;
+  const original = prototype.requestSubmit;
+  const submitting = new WeakSet();
+  prototype.requestSubmit = function(submitter = null) {
+    const context = navigationDocuments.get(this._ownerDocument);
+    const form = utils.wrapperForImpl(this);
+    if (!context || form.getAttribute("data-turbo") !== "false") return original.call(this, submitter);
+    const { win, state } = context;
+    if (submitter !== null && !isSubmitButton(submitter)) throw new TypeError("The specified element is not a submit button");
+    if (submitter !== null && submitter.form !== this) throw new win.DOMException("The specified element is not owned by this form element", "NotFoundError");
+    if (!form.isConnected || submitting.has(this)) return;
+    const button = submitter === null ? null : utils.wrapperForImpl(submitter);
+    submitting.add(this);
+    try {
+      if (!form.noValidate && !button?.formNoValidate && !this.reportValidity()) return;
+      if (!fireAnEvent("submit", this, SubmitEvent, { bubbles: true, cancelable: true, submitter })) return;
+      if (!form.isConnected) return;
+      if (state.disposed || !state.acceptNavigation || state.nativeNavigation) throw new Error("UNSUPPORTED_NATIVE_FORM_NAVIGATION_TIMING");
+      const attr = (name, fallback) => button?.hasAttribute("form" + name) ? button.getAttribute("form" + name) : fallback;
+      const method = attr("method", form.method).toUpperCase();
+      const enctype = attr("enctype", form.enctype).toLowerCase();
+      const target = attr("target", form.getAttribute("target") ?? win.document.querySelector("base[target]")?.getAttribute("target") ?? "");
+      if (!["GET", "POST"].includes(method) || enctype !== "application/x-www-form-urlencoded" || !["", "_self"].includes(target.toLowerCase())) throw new Error("UNSUPPORTED_NATIVE_FORM_OPTIONS");
+      if (button?.type === "image" || Array.from(form.elements).some(control => control.type === "file" && control.name && !control.matches(":disabled"))) throw new Error("UNSUPPORTED_NATIVE_FORM_FILE_OR_IMAGE");
+      if (form.acceptCharset && !/^utf-8$/i.test(form.acceptCharset.trim())) throw new Error("UNSUPPORTED_NATIVE_FORM_CHARSET");
+      const action = attr("action", form.action);
+      const url = new win.URL(action || win.location.href, win.document.baseURI);
+      if (url.origin !== win.location.origin || url.username || url.password || url.hash) throw new Error("UNSUPPORTED_NATIVE_FORM_DESTINATION");
+      const formData = button ? new win.FormData(form, button) : new win.FormData(form);
+      const params = new win.URLSearchParams();
+      const normalize = value => value.replace(/\r\n|\r|\n/g, "\r\n");
+      for (const [key, value] of formData) {
+        if (typeof value !== "string") throw new Error("UNSUPPORTED_NATIVE_FORM_FILE");
+        params.append(normalize(key), normalize(value));
+      }
+      const body = params.toString();
+      if (Buffer.byteLength(body) > MAX_UPLOAD) throw new Error("Native form body limit exceeded");
+      if (method === "GET") url.search = body;
+      state.nativeNavigation = { url: url.href, method, body: method === "POST" ? body : null };
+    } finally {
+      submitting.delete(this);
+    }
+  };
+  patchedEngines.add(engine);
+}
+
+module.exports = { selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, installNativeFormNavigation, MAX_UPLOAD };
