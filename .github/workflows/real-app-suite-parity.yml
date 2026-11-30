@@ -62,7 +62,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y libsqlite3-dev sqlite3 libvips libmysqlclient-dev ffmpeg libjemalloc2
           if [[ -f package-lock.json || -f npm-shrinkwrap.json ]]; then
-            npm ci --no-audit --no-fund
+            npm install --no-audit --no-fund
+          cp package-lock.json real-app-results/runtime-package-lock.json
           else
             npm install --no-audit --no-fund
           fi
