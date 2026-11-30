@@ -77,6 +77,8 @@ begin
     shim = File.expand_path("fresh_browser_reset.rb",__dir__)
     baseline_env = {"RUBYOPT"=>[ENV["RUBYOPT"],"-r#{shim}"].compact.join(" ")}
     if app == "campfire"
+      baseline_env["SPECDRIVE_DISCOVERY_CHROME_SIZE"] = "1400x1400"
+      result[:baseline] += "; restore original 1400x1400 window on each new Chrome session"
       diagnostics = File.expand_path("campfire_browser_diagnostics.rb", __dir__)
       File.binwrite(helper, original + "\nrequire #{diagnostics.inspect}\nApplicationSystemTestCase.prepend(SpecdriveCampfireBrowserDiagnostics)\n")
     end
@@ -103,7 +105,8 @@ begin
     candidate_env = {"DOMSTRIDE_ASSETS"=>"bundle","DOMSTRIDE_PERFORMANCE_PROFILE"=>"compatible"}
     if app == "campfire" && repair_pin
       candidate_env["DOMSTRIDE_ASSET_WARNINGS"] = "direct-eval"
-      result[:candidate] = "SpecDrive compatible; asset bundle; explicit direct-eval warning allowance; patched upstream pin; real same-process Rails Action Cable async adapter"
+      candidate_env["SPECDRIVE_OBSERVER_PROFILE"] = "logical-visible-manual-resize"
+      result[:candidate] = "SpecDrive compatible; asset bundle; explicit direct-eval warning allowance; patched upstream pin; real same-process Rails Action Cable async adapter; logical intersection/manual resize observers"
     end
     if app == "writebook"
       candidate_env["SPECDRIVE_DOM_PROFILE"] = "fullscreen-detection-dialogs-scroll-intent-native-form"
