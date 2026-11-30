@@ -18,15 +18,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - app: campfire
-            repository: basecamp/once-campfire
-            revision: 945c22f141795e910e2822d386a94c5686bf7bdc
-            ruby: '4.0.10'
-          - app: writebook
-            repository: basecamp/writebook
-            revision: f14775fc932457050554083be589f5ab89fdeed3
-            ruby: '3.4.13'
+        # Temporary Campfire-only discovery on draft PR 77. Restore full CI before merge.
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.number == 77 && github.event.pull_request.draft
+            && '[{"app":"campfire","repository":"basecamp/once-campfire","revision":"945c22f141795e910e2822d386a94c5686bf7bdc","ruby":"4.0.10"}]'
+            || '[{"app":"campfire","repository":"basecamp/once-campfire","revision":"945c22f141795e910e2822d386a94c5686bf7bdc","ruby":"4.0.10"},{"app":"writebook","repository":"basecamp/writebook","revision":"f14775fc932457050554083be589f5ab89fdeed3","ruby":"3.4.13"}]') }}
     services:
       redis:
         image: redis:7-alpine

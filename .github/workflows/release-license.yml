@@ -12,6 +12,7 @@ permissions:
   contents: read
 jobs:
   inventory:
+    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.number != 77 || !github.event.pull_request.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

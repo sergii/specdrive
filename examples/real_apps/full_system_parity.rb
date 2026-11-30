@@ -39,6 +39,17 @@ def run(output, label, command, env: {})
   if label == "specdrive"
     puts content.lines.grep(/^(?:Specdrive::\w+|Capybara::\w+|NoMethodError|ArgumentError|Minitest::Assertion|RuntimeError|TypeError|NameError):/).map(&:strip).tally.map { |headline,count| "CANDIDATE_ERROR #{count}x #{headline[0, 500]}" }.first(40)
   end
+  # Preserve scenario names and assertion context, not just the final suite tail.
+  if app_name = (ENV["SPECDRIVE_DISCOVERY_APP"] if label == "specdrive")
+    if app_name == "campfire"
+      lines = content.lines
+      lines.each_with_index do |line, index|
+        next unless line.match?(/\A(?:Failure|Error):\s*\z/)
+        block = lines[index, 8].take_while.with_index { |entry, offset| offset == 0 || !entry.match?(/\A(?:Failure|Error):\s*\z/) }
+        puts "CANDIDATE_SCENARIO " + block.map(&:strip).reject(&:empty?).join(" | ")[0, 1500]
+      end
+    end
+  end
   puts content.lines.last(70).join
   {exit_code: status.exitstatus || 128 + status.termsig.to_i, elapsed_seconds: Process.clock_gettime(Process::CLOCK_MONOTONIC)-started,
    summary: summary && %w[runs assertions failures errors skips].zip(summary.map(&:to_i)).to_h}
@@ -109,6 +120,7 @@ begin
     File.binwrite(helper,patched)
     candidate_env = {"DOMSTRIDE_ASSETS"=>"bundle","DOMSTRIDE_PERFORMANCE_PROFILE"=>"compatible"}
     if app == "campfire" && repair_pin
+      candidate_env["SPECDRIVE_DISCOVERY_APP"] = "campfire"
       candidate_env["DOMSTRIDE_ASSET_WARNINGS"] = "direct-eval"
       candidate_env["SPECDRIVE_OBSERVER_PROFILE"] = "logical-visible-manual-resize"
       candidate_env["SPECDRIVE_FORM_PROFILE"] = "face-proxy"
