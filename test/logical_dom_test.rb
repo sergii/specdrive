@@ -133,6 +133,29 @@ class LogicalDOMTest < Minitest::Test
     end
   end
 
+  def test_combined_scroll_profile_preserves_offsets_and_records_smooth_intent
+    skip "Logical DOM profile requires Node/jsdom" if ENV["DOMSTRIDE_RUNTIME"] == "bun" || ENV["DOMSTRIDE_ENGINE"] == "happy-dom"
+    Domstride::Session.open(dom_profile: "logical-element-scroll-smooth-intent") do |page|
+      [false, true].each do |bridge|
+        page.mount_html('<!doctype html><div id="container"><p id="target">Message</p></div>', bridge: bridge)
+        page.execute_script(<<~JS)
+          document.getElementById("container").scrollTo({top:120});
+          window.scrollTo(0, 20);
+          document.getElementById("target").scrollIntoView({behavior:"smooth",block:"center"});
+        JS
+        assert_equal [120,20,20], page.evaluate_script("[document.getElementById('container').scrollTop,scrollY,document.documentElement.scrollTop]")
+        intent = page.send(:call, "logical_scroll_state")
+        assert_equal "smooth", intent.fetch("behavior")
+        assert_equal "center", intent.fetch("block")
+        page.execute_script('document.getElementById("target").scrollIntoView({behavior:"instant",block:"center"})')
+        assert_equal "instant", page.send(:call, "logical_scroll_state").fetch("behavior")
+      end
+      page.mount_html('<!doctype html><div id="container"></div>')
+      assert_nil page.send(:call, "logical_scroll_state")
+      assert_equal [0,0], page.evaluate_script("[document.getElementById('container').scrollTop,scrollY]")
+    end
+  end
+
   def test_invalid_profile
     assert_raises(ArgumentError) { Domstride::Session.new(dom_profile: "unknown") }
   end
