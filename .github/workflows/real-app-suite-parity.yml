@@ -61,7 +61,12 @@ jobs:
           mkdir -p real-app-results
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y libsqlite3-dev sqlite3 libvips libmysqlclient-dev ffmpeg libjemalloc2
-          npm ci --no-audit --no-fund
+          if [[ -f package-lock.json || -f npm-shrinkwrap.json ]]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+          cp package-lock.json real-app-results/runtime-package-lock.json
           google-chrome --version
           chromedriver --version
       - name: Install upstream dependencies and local gem
