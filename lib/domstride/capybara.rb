@@ -319,6 +319,7 @@ module Specdrive
 
       KEY_NAMES = {
         backspace: "Backspace", delete: "Delete", left: "ArrowLeft", right: "ArrowRight",
+        arrow_left: "ArrowLeft", arrow_right: "ArrowRight",
         home: "Home", end: "End", enter: "Enter", return: "Enter", escape: "Escape", tab: "Tab"
       }.freeze
 
