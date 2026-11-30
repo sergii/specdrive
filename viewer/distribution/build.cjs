@@ -13,7 +13,7 @@ function buildPackage(destination){
     "protocol/validate_walkthrough.cjs":"protocol/validate_walkthrough.cjs",
     "protocol/parse_walkthrough.cjs":"protocol/parse_walkthrough.cjs"
   };
-  for(const name of ["build.cjs","load.cjs","publish.cjs","player.html","player.js"])mapping["viewer/walkthrough/"+name]="walkthrough/"+name;
+  for(const name of ["build.cjs","load.cjs","publish.cjs","review.cjs","player.html","player.js"])mapping["viewer/walkthrough/"+name]="walkthrough/"+name;
   const entries=Object.entries(mapping).map(([source,file])=>{
     const p=path.join(root,source);if(!fs.lstatSync(p).isFile())throw Error("Invalid package source");
     return {file,bytes:fs.readFileSync(p)};

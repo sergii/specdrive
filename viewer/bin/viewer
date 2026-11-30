@@ -4,7 +4,7 @@ $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
 require "domstride/consumer"
 require "json"
 
-usage = "Usage: viewer --version | report DIRECTORY [OUTPUT_HTML] | replay DIRECTORY [OUTPUT_HTML] | coverage MAPPING_JSON OUTPUT_HTML | coverage-bundle MAPPING_JSON NEW_DIRECTORY | gaps MAPPING_JSON OUTPUT_JSON | suggestions MAPPING_JSON REQUIREMENTS_JSON OUTPUT_JSON | suggestions-html MAPPING_JSON REQUIREMENTS_JSON OUTPUT_HTML | ai-request MAPPING_JSON REQUIREMENTS_JSON OUTPUT_JSON | ai-review MAPPING_JSON REQUIREMENTS_JSON RESPONSE_JSON OUTPUT_JSON | expansion-request MAPPING_JSON REQUIREMENTS_JSON VARIANTS_JSON OUTPUT_JSON | expansion-review MAPPING_JSON REQUIREMENTS_JSON VARIANTS_JSON RESPONSE_JSON OUTPUT_JSON | dedup MAPPING_JSON REQUIREMENTS_JSON MESSAGES_NDJSON SUITE_REVISION OUTPUT_JSON | expansion-dedup MAPPING_JSON REQUIREMENTS_JSON VARIANTS_JSON RESPONSE_JSON MESSAGES_NDJSON SUITE_REVISION OUTPUT_JSON | review-packet DEDUP_JSON OUTPUT_JSON | review-record DEDUP_JSON DECISIONS_JSON OUTPUT_JSON | walkthrough BUNDLE_DIRECTORY NEW_HTML | walkthrough publish --reviewed-synthetic BUNDLE_DIRECTORY NEW_DIRECTORY | docs export --synthetic-reference RUN_DIRECTORY"
+usage = "Usage: viewer --version | report DIRECTORY [OUTPUT_HTML] | replay DIRECTORY [OUTPUT_HTML] | coverage MAPPING_JSON OUTPUT_HTML | coverage-bundle MAPPING_JSON NEW_DIRECTORY | gaps MAPPING_JSON OUTPUT_JSON | suggestions MAPPING_JSON REQUIREMENTS_JSON OUTPUT_JSON | suggestions-html MAPPING_JSON REQUIREMENTS_JSON OUTPUT_HTML | ai-request MAPPING_JSON REQUIREMENTS_JSON OUTPUT_JSON | ai-review MAPPING_JSON REQUIREMENTS_JSON RESPONSE_JSON OUTPUT_JSON | expansion-request MAPPING_JSON REQUIREMENTS_JSON VARIANTS_JSON OUTPUT_JSON | expansion-review MAPPING_JSON REQUIREMENTS_JSON VARIANTS_JSON RESPONSE_JSON OUTPUT_JSON | dedup MAPPING_JSON REQUIREMENTS_JSON MESSAGES_NDJSON SUITE_REVISION OUTPUT_JSON | expansion-dedup MAPPING_JSON REQUIREMENTS_JSON VARIANTS_JSON RESPONSE_JSON MESSAGES_NDJSON SUITE_REVISION OUTPUT_JSON | review-packet DEDUP_JSON OUTPUT_JSON | review-record DEDUP_JSON DECISIONS_JSON OUTPUT_JSON | walkthrough BUNDLE_DIRECTORY NEW_HTML | walkthrough publish --reviewed-synthetic BUNDLE_DIRECTORY NEW_DIRECTORY | walkthrough review prepare/inspect/finalize/verify ... | docs export --synthetic-reference RUN_DIRECTORY"
 begin
   command = ARGV.shift
   case command
@@ -109,7 +109,10 @@ begin
     File.open(output, File::WRONLY | File::CREAT | File::EXCL, 0o600) { |file| file.write(JSON.pretty_generate(result) + "\n") }
     puts File.expand_path(output)
   when "walkthrough"
-    if ARGV.first == "publish"
+    if ARGV.first == "review"
+      ARGV.shift
+      script = File.expand_path("../walkthrough/review.cjs", __dir__)
+    elsif ARGV.first == "publish"
       ARGV.shift
       abort usage unless ARGV.size == 3 && ARGV.first == "--reviewed-synthetic"
       script = File.expand_path("../walkthrough/publish.cjs", __dir__)

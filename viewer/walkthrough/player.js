@@ -73,7 +73,7 @@ function render(guided=false){
   if(!step.evidence){$("evidence").textContent="No evidence supplied";clearMedia("This step has instructions only.");return}
   const asset=assets[step.evidence.file];
   if(asset.kind==="screenshot"){
-    $("evidence").textContent="Captured PNG · integrity checked";
+    $("evidence").textContent=step.capture_privacy?.policy==="required-mask-v1"?"Masked capture PNG · declared policy, integrity checked":"Captured PNG · integrity checked";
     const img=document.createElement("img");img.alt=step.title;
     stage.style.width=asset.width+"px";media.append(img);
     layout=()=>{if(token!==generation||!img.complete||!img.naturalWidth)return;
@@ -81,7 +81,7 @@ function render(guided=false){
     img.onload=()=>{if(token!==generation)return;layout();showTransition(img,guided)};img.onerror=()=>{if(token===generation)clearMedia("PNG could not be decoded.")};
     img.src="data:image/png;base64,"+asset.data;
   }else{
-    $("evidence").textContent="Reconstructed DOM · restricted markup, not original pixels";
+    $("evidence").textContent=step.derivation?.policy==="dom-minimize-v1"?"Derived DOM · declared minimization, not original pixels":"Reconstructed DOM · restricted markup, not original pixels";
     let markup;try{markup=safeMarkup(asset.markup)}catch{clearMedia("Snapshot exceeds safe preview limits.");return}
     const frame=document.createElement("iframe");frame.title="Inert reconstructed application";frame.setAttribute("sandbox","allow-same-origin");
     const {width,height}=variant.viewport;stage.style.width=width+"px";

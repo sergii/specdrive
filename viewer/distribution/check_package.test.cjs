@@ -28,6 +28,13 @@ test("offline pack and install of Node-only walkthrough consumer",t=>{
   const published=invoke(bin,["publish","--reviewed-synthetic",bundle,docs],app);assert.equal(published.status,0,published.stderr);
   assert.deepEqual(fs.readFileSync(output),fs.readFileSync(path.join(docs,"player.html")));
   assert.notEqual(invoke(bin,["build",bundle,output],app).status,0);
+  const candidate=path.join(root,"candidate"),final=path.join(root,"final");
+  const prep=invoke(bin,["review","prepare",bundle,candidate],app);assert.equal(prep.status,0,prep.stderr);
+  const inspect=invoke(bin,["review","inspect",candidate],app);assert.equal(inspect.status,0,inspect.stderr);
+  const digest=JSON.parse(inspect.stdout).digest;
+  assert.notEqual(invoke(bin,["review","finalize",candidate,final,"0".repeat(64)],app).status,0);
+  const review=invoke(bin,["review","finalize",candidate,final,digest],app);assert.equal(review.status,0,review.stderr);
+  const verified=invoke(bin,["review","verify",final,digest],app);assert.equal(verified.status,0,verified.stderr);
   fs.appendFileSync(path.join(bundle,"assets/frame.html"),"tamper");
   const bad=path.join(root,"bad.html");assert.notEqual(invoke(bin,["build",bundle,bad],app).status,0);assert.ok(!fs.existsSync(bad));
   console.log("Offline local npm tarball:",packed.size,"bytes;",actual.length,"files");

@@ -57,3 +57,26 @@ test("publication loads one verified input snapshot",t=>{
   publishWalkthrough(input,output,{approved:true});
   assert.equal(reads,1);
 });
+
+test("publication drops unknown metadata at every nesting level, preserves original evidence",t=>{
+  const {input,output}=fixture(t),file=path.join(input,"walkthrough.json");
+  const m=JSON.parse(fs.readFileSync(file,"utf8")),v=m.variants[0],s=v.steps[0];
+  const canaries=["ROOT_PRIVATE_CANARY","VARIANT_PRIVATE_CANARY","VIEWPORT_PRIVATE_CANARY","SOURCE_PRIVATE_CANARY","STEP_PRIVATE_CANARY","EVIDENCE_PRIVATE_CANARY","TARGET_PRIVATE_CANARY","BASIS_PRIVATE_CANARY"];
+  for(const [i,o] of [m,v,v.viewport,v.source,s,s.evidence,s.target].entries())o.extension={private:canaries[i]};
+  v.source.viewport_basis=canaries[7];
+  const raw=JSON.stringify(m);fs.writeFileSync(file,raw);
+  publishWalkthrough(input,output,{approved:true});
+  for(const name of fs.readdirSync(output)){
+    const text=fs.readFileSync(path.join(output,name),"utf8");
+    for(const secret of canaries)assert.ok(!text.includes(secret),name);
+  }
+  const player=fs.readFileSync(path.join(output,"player.html"),"utf8");
+  const payload=JSON.parse(player.match(/<script type="application\/json" id="payload">([\s\S]*?)<\/script>/)[1]);
+  assert.deepEqual(payload.manifest.variants[0].viewport,{width:1024,height:720});
+  assert.equal(payload.manifest.variants[0].steps[0].target.x,s.target.x);
+  assert.equal(payload.manifest.variants[0].steps[0].evidence.sha256,s.evidence.sha256);
+  assert.equal(fs.readFileSync(file,"utf8"),raw);
+  const {buildWalkthrough}=require("./build.cjs"),local=path.join(path.dirname(output),"local.html");
+  buildWalkthrough(input,local);
+  assert.ok(fs.readFileSync(local,"utf8").includes(canaries[0]));
+});

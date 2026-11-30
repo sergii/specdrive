@@ -4,7 +4,7 @@ const {loadWalkthrough}=require("../../viewer/walkthrough/load.cjs");
 const {buildWalkthrough}=require("../../viewer/walkthrough/build.cjs");
 (async()=>{
   const [bundle,output]=process.argv.slice(2);
-  const {manifest}=loadWalkthrough(bundle);
+  const {manifest,assets}=loadWalkthrough(bundle);
   assert.equal(manifest.variants.length,2);
   for(const v of manifest.variants){
     assert.equal(v.source.producer,"nextjs-playwright");
@@ -23,6 +23,20 @@ const {buildWalkthrough}=require("../../viewer/walkthrough/build.cjs");
       throw Error("Playback condition timed out: "+JSON.stringify(arg));
     }
     await page.goto(pathToFileURL(output).href);
+    for(const s of manifest.variants[0].steps){
+      assert.equal(s.capture_privacy?.policy,"required-mask-v1");
+      const a=assets[s.evidence.file];
+      const result=await page.evaluate(async data=>{
+        const image=new Image();image.src="data:image/png;base64,"+data;await image.decode();
+        const canvas=document.createElement("canvas");canvas.width=image.width;canvas.height=image.height;
+        const ctx=canvas.getContext("2d");ctx.drawImage(image,0,0);
+        const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+        let leaked=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]===239&&pixels[i+1]===18&&pixels[i+2]===52)leaked++;
+        return {leaked,center:[...ctx.getImageData(canvas.width-104,canvas.height-64,1,1).data]};
+      },a.data);
+      assert.deepEqual(result,{leaked:0,center:[34,68,102,255]});
+    }
+    for(const s of manifest.variants[1].steps)assert.ok(!assets[s.evidence.file].markup.includes("Synthetic private canary"));
     for(const mode of ["desktop-png","desktop-dom"]){
       await page.selectOption("#variant",mode);
       await page.locator("#restart").click();

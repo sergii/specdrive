@@ -1,0 +1,28 @@
+name: Walkthrough DOM privacy
+on:
+  pull_request:
+    paths:
+      - 'examples/walkthrough/prepare_dom.cjs'
+      - 'examples/walkthrough/check_dom_privacy.test.cjs'
+      - 'viewer/walkthrough/**'
+      - 'adapters/protocol/write_walkthrough.cjs'
+      - 'protocol/*walkthrough*'
+      - '.github/workflows/walkthrough-dom-privacy.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  privacy:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install optional preparation parser
+        run: npm install --prefix "$RUNNER_TEMP/dom-privacy" --ignore-scripts --no-save --no-audit --no-fund parse5@7.3.0
+      - name: Check derived DOM and publication bytes
+        run: NODE_PATH="$RUNNER_TEMP/dom-privacy/node_modules" node --test examples/walkthrough/check_dom_privacy.test.cjs

@@ -30,6 +30,7 @@ jobs:
           ruby-version: '3.3'
       - run: node --test viewer/walkthrough/check_package.test.cjs
       - run: node --test viewer/walkthrough/check_publish.test.cjs
+      - run: node --test viewer/walkthrough/check_review.test.cjs
       - name: Install browser test dependency (not part of player)
         run: |
           npm install --prefix "$RUNNER_TEMP/walkthrough-browser" --no-save playwright@1.51.1 @mdx-js/mdx@3.1.0

@@ -24,6 +24,7 @@ mapping = {
   "viewer/lib/human_review.rb" => "lib/human_review.rb",
   "viewer/walkthrough/build.cjs" => "walkthrough/build.cjs",
   "viewer/walkthrough/publish.cjs" => "walkthrough/publish.cjs",
+  "viewer/walkthrough/review.cjs" => "walkthrough/review.cjs",
   "viewer/walkthrough/load.cjs" => "walkthrough/load.cjs",
   "viewer/walkthrough/player.html" => "walkthrough/player.html",
   "viewer/walkthrough/player.js" => "walkthrough/player.js",

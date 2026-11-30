@@ -5,9 +5,31 @@ const escape=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 // Escape all ASCII punctuation for Markdown/MDX text, including braces and backticks.
 const prose=value=>String(value).replace(/\s+/g," ").trim().replace(/[!-/:-@\[-`{-~]/g,c=>"&#"+c.charCodeAt(0)+";");
 function occupied(file){try{fs.lstatSync(file);return true}catch(e){if(e.code==="ENOENT")return false;throw e}}
+// Publication is a separate metadata boundary. Unknown extensions belong to local evidence.
+function pick(value,keys){return Object.fromEntries(keys.filter(k=>Object.hasOwn(value,k)).map(k=>[k,value[k]]))}
+function publicationPayload(loaded){
+  const m=loaded.manifest;
+  const manifest={...pick(m,["format","schema_version","guide_id","title"]),variants:m.variants.map(v=>({
+    ...pick(v,["id","application"]),
+    viewport:pick(v.viewport,["width","height"]),
+    source:{...pick(v.source,["producer","run_id","attempt_id","commit"]),...(["captured","reconstruction"].includes(v.source.viewport_basis)?{viewport_basis:v.source.viewport_basis}:{})},
+    steps:v.steps.map(s=>({
+      ...pick(s,["id","semantic_id","title","description","action"]),
+      evidence:s.evidence===null?null:pick(s.evidence,["kind","file","size_bytes","sha256"]),
+      ...(s.evidence?.kind==="dom_snapshot"&&s.derivation?.policy==="dom-minimize-v1"&&/^[0-9a-f]{64}$/.test(s.derivation.source_sha256)&&s.derivation.derived_sha256===s.evidence.sha256?{derivation:pick(s.derivation,["policy","source_sha256","derived_sha256"])}:{}),
+      ...(s.evidence?.kind==="screenshot"&&s.capture_privacy?.policy==="required-mask-v1"?{capture_privacy:{policy:"required-mask-v1"}}:{}),
+      ...(s.target?{target:pick(s.target,s.target.kind==="point"?["kind","x","y"]:["kind","key"])}:{})
+    }))
+  }))};
+  return {manifest,assets:loaded.assets};
+}
 function publishWalkthrough(input,destination,{approved=false}={}){
   if(approved!==true)throw Error("Explicit --reviewed-synthetic approval required");
-  const loaded=loadWalkthrough(input),{manifest}=loaded;
+  return writePublication(input,destination,"operator-reviewed-synthetic");
+}
+function preparePublication(input,destination){return writePublication(input,destination,"requires-exact-byte-review")}
+function writePublication(input,destination,review){
+  const loaded=publicationPayload(loadWalkthrough(input)),{manifest}=loaded;
   destination=path.resolve(destination);
   if(occupied(destination))throw Error("Destination exists");
   const temp=fs.mkdtempSync(path.join(path.dirname(destination),".walkthrough-publish-"));
@@ -28,7 +50,7 @@ function publishWalkthrough(input,destination,{approved=false}={}){
     const files={"index.html":html,"README.md":markdown.join("\n"),"guide.mdx":[markdown[0],"",mdxIframe,"",...markdown.slice(2)].join("\n"),"embed.txt":iframe+"\n"};
     for(const [name,bytes] of Object.entries(files))fs.writeFileSync(path.join(temp,name),bytes,{flag:"wx",mode:0o600});
     const inventory=[player,...Object.keys(files)].sort().map(file=>{const bytes=fs.readFileSync(path.join(temp,file));return {file,size_bytes:bytes.length,sha256:crypto.createHash("sha256").update(bytes).digest("hex")}});
-    fs.writeFileSync(path.join(temp,"publication.json"),JSON.stringify({format:"viewer.walkthrough-publication",schema_version:1,guide_id:manifest.guide_id,review:"operator-reviewed-synthetic",variants:variants.map(({steps,...v})=>({...v,step_count:steps.length})),files:inventory},null,2)+"\n",{flag:"wx",mode:0o600});
+    fs.writeFileSync(path.join(temp,"publication.json"),JSON.stringify({format:"viewer.walkthrough-publication",schema_version:1,guide_id:manifest.guide_id,review,variants:variants.map(({steps,...v})=>({...v,step_count:steps.length})),files:inventory},null,2)+"\n",{flag:"wx",mode:0o600});
     if(occupied(destination))throw Error("Destination exists");
     fs.renameSync(temp,destination);
     return destination;
@@ -38,4 +60,4 @@ if(require.main===module){
   if(process.argv.length!==5||process.argv[2]!=="--reviewed-synthetic"){console.error("Usage: node publish.cjs --reviewed-synthetic BUNDLE NEW_DIRECTORY");process.exitCode=1}
   else{try{console.log(publishWalkthrough(process.argv[3],process.argv[4],{approved:true}))}catch(e){console.error(e.message);process.exitCode=1}}
 }
-module.exports={publishWalkthrough};
+module.exports={publishWalkthrough,preparePublication};
