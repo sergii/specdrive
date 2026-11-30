@@ -201,8 +201,8 @@ function installLogicalDOM(win, state) {
   installVisibility(win);
   installDialogs(win);
   const moveWindow = installScroll(win);
-  installScrollIntent(win, state);
-  if (state.domProfile === "logical-element-scroll") installElementScroll(win, state, moveWindow);
+  installScrollIntent(win, state, { allowSmoothIntent: state.domProfile === "logical-element-scroll-smooth-intent" });
+  if (["logical-element-scroll", "logical-element-scroll-smooth-intent"].includes(state.domProfile)) installElementScroll(win, state, moveWindow);
 }
 // Experimental API-surface compatibility only: no real fullscreen, trusted
 // activation, top-layer behavior, or layout. Requests must not report success.
