@@ -8,7 +8,7 @@ require_relative "configuration"
 module Specdrive
   module Runtime
     ROOT = File.expand_path("../..", __dir__)
-    FILES = %w[worker.cjs virtual_clock.cjs assets.cjs forms.cjs websocket.cjs media.cjs logical_dom.cjs observers.cjs element_internals.cjs happy_xpath.cjs package.json package-lock.json].freeze
+    FILES = %w[worker.cjs virtual_clock.cjs assets.cjs forms.cjs websocket.cjs media.cjs logical_dom.cjs observers.cjs element_internals.cjs stylesheets.cjs happy_xpath.cjs package.json package-lock.json].freeze
 
     def self.source
       File.join(ROOT, "runtime")
