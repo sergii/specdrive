@@ -25,10 +25,24 @@ module SpecdriveCampfireBrowserDiagnostics
             designersLinks: Array.from(document.querySelectorAll('a.btn')).filter(node => node.textContent.trim() === 'Designers').length,
             loginFormPresent: !!document.querySelector('[name="log_in"]'),
             rejectionAlert: Array.from(document.querySelectorAll('[role="alert"]')).some(node => node.textContent.includes('Too many requests or unauthorized.')),
-            readyState: document.readyState
+            readyState: document.readyState,
+            viewport: [innerWidth, innerHeight],
+            desktopMedia: matchMedia("(min-width: 100ch)").matches,
+            designersComputed: Array.from(document.querySelectorAll('a.btn')).filter(node => node.textContent.trim() === 'Designers').map(node => {
+              const ancestors = [];
+              for (let el = node; el && ancestors.length < 12; el = el.parentElement) {
+                const style = getComputedStyle(el), rect = el.getBoundingClientRect();
+                ancestors.push({tag: el.localName, display: style.display, visibility: style.visibility, opacity: style.opacity,
+                  contentVisibility: style.contentVisibility, rect: [rect.x, rect.y, rect.width, rect.height]});
+              }
+              return {innerTextMatches: node.innerText.trim() === "Designers", ancestors};
+            }),
+            cableConnected: document.querySelectorAll("turbo-cable-stream-source[connected]").length
           }
         JS
         puts "CAMPFIRE_BROWSER_STATE " + JSON.generate(state)
+        links = page.all("a.btn", visible: :all, wait: 0)
+        puts "CAMPFIRE_BROWSER_CAPYBARA " + JSON.generate(total_links: links.length, matching_all_text: links.count { |link| link.text(:all).strip == "Designers" }, matching_visible_text: links.count { |link| link.text(:visible).strip == "Designers" }, matching_displayed: links.count { |link| link.text(:all).strip == "Designers" && link.visible? })
         begin
           entries = browser.logs.get(:browser)
           puts "CAMPFIRE_BROWSER_ERRORS " + JSON.generate({
