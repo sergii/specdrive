@@ -5,7 +5,7 @@ const { VirtualClock } = require("./virtual_clock.cjs");
 const forms = require("./forms.cjs");
 const { installWebSocket } = require("./websocket.cjs");
 const { installStaticMedia } = require("./media.cjs");
-const { installLogicalDOM, installFullscreenDetection } = require("./logical_dom.cjs");
+const { installLogicalDOM, installFullscreenDetection, installDialogs } = require("./logical_dom.cjs");
 const { installObservers } = require("./observers.cjs");
 let pageState;
 let commandPhases = null;
@@ -259,7 +259,8 @@ function prepareWindow(win, bridge, state) {
   installConfirm(win);
   if (state.mediaProfile === "static-desktop") installStaticMedia(win);
   if (state.domProfile === "logical") installLogicalDOM(win, state);
-  if (state.domProfile === "fullscreen-detection") installFullscreenDetection(win);
+  if (["fullscreen-detection", "fullscreen-detection-dialogs"].includes(state.domProfile)) installFullscreenDetection(win);
+  if (state.domProfile === "fullscreen-detection-dialogs") installDialogs(win);
   if (bridge) {
     installBridge(win, state);
     if (engine === "jsdom" || engine === "jsdom31") installOriginScroll(win);
