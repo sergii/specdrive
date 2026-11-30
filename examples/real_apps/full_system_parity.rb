@@ -75,7 +75,12 @@ begin
       end
     RUBY
     File.binwrite(helper,patched)
-    result[:phases][:specdrive] = run(output,"specdrive",command,env:{"DOMSTRIDE_ASSETS"=>"bundle","DOMSTRIDE_PERFORMANCE_PROFILE"=>"compatible"})
+    candidate_env = {"DOMSTRIDE_ASSETS"=>"bundle","DOMSTRIDE_PERFORMANCE_PROFILE"=>"compatible"}
+    if app == "writebook"
+      candidate_env["SPECDRIVE_DOM_PROFILE"] = "fullscreen-detection-dialogs-scroll-intent"
+      result[:candidate] = "SpecDrive compatible; asset bundle; experimental fullscreen detection, logical dialogs and scroll intent (no animation)"
+    end
+    result[:phases][:specdrive] = run(output,"specdrive",command,env: candidate_env)
   end
   a,b = result[:phases].values_at(:selenium,:specdrive)
   result[:status] = if !passed?(a)

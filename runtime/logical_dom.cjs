@@ -91,7 +91,7 @@ function installScroll(win) {
 }
 
 // Scroll intent is observable, not a fabricated physical position.
-function installScrollIntent(win, state) {
+function installScrollIntent(win, state, { allowSmoothIntent = false } = {}) {
   let latest = null;
   state.logicalScroll = () => latest;
   if (typeof win.Element.prototype.scrollIntoView === "function") return;
@@ -103,7 +103,7 @@ function installScrollIntent(win, state) {
       const block = options.block ?? "start", inline = options.inline ?? "nearest", behavior = options.behavior ?? "auto";
       if (![block, inline].every(value => ["start","center","end","nearest"].includes(value))) throw new TypeError("Invalid scroll alignment");
       if (!["auto","instant","smooth"].includes(behavior)) throw new TypeError("Invalid scroll behavior");
-      if (behavior === "smooth") throw new Error("UNSUPPORTED_SMOOTH_SCROLL");
+      if (behavior === "smooth" && !allowSmoothIntent) throw new Error("UNSUPPORTED_SMOOTH_SCROLL");
       const path = [];
       for (let node = this; node.parentElement; node = node.parentElement)
         path.unshift(Array.prototype.indexOf.call(node.parentElement.children, node));
@@ -118,4 +118,29 @@ function installLogicalDOM(win, state) {
   installScroll(win);
   installScrollIntent(win, state);
 }
-module.exports = { installLogicalDOM };
+// Experimental API-surface compatibility only: no real fullscreen, trusted
+// activation, top-layer behavior, or layout. Requests must not report success.
+function installFullscreenDetection(win) {
+  const element = win.Element.prototype;
+  const document = win.Document.prototype;
+  const available = [
+    typeof element.requestFullscreen === "function",
+    typeof document.exitFullscreen === "function",
+    "fullscreenElement" in document,
+    "fullscreenEnabled" in document
+  ];
+  if (available.every(Boolean)) return;
+  if (available.some(Boolean)) throw new Error("UNSUPPORTED_PARTIAL_FULLSCREEN_IMPLEMENTATION");
+  function unsupported() {
+    return win.Promise.reject(new win.DOMException("Browserless fullscreen is not supported", "NotSupportedError"));
+  }
+  Object.defineProperties(element, {
+    requestFullscreen: { configurable: true, writable: true, value: unsupported }
+  });
+  Object.defineProperties(document, {
+    exitFullscreen: { configurable: true, writable: true, value: unsupported },
+    fullscreenElement: { configurable: true, get() { return null; } },
+    fullscreenEnabled: { configurable: true, get() { return false; } }
+  });
+}
+module.exports = { installLogicalDOM, installFullscreenDetection, installDialogs, installScrollIntent };
