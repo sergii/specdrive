@@ -513,16 +513,45 @@ function scriptCommand(message) {
   return message.command === "evaluate_script" ? scriptValue(value) : true;
 }
 
-async function execute(message) {
-  if (message.command === "memory_state") {
-    // Metadata only. No forced GC, snapshots or application data.
-    const memory = process.memoryUsage();
-    return { pid: process.pid, rss: memory.rss, heapTotal: memory.heapTotal,
-      heapUsed: memory.heapUsed, external: memory.external, arrayBuffers: memory.arrayBuffers,
-      handles: handles.size, pending_requests: pending.size,
-      active_fetches: pageState?.fetches || 0, error_listeners: errorListeners.size,
-      has_document: Boolean(window), confirm_armed: Boolean(confirmScope) };
+function memoryState() {
+  const memory = process.memoryUsage();
+  return { pid: process.pid, rss: memory.rss, heapTotal: memory.heapTotal,
+    heapUsed: memory.heapUsed, external: memory.external, arrayBuffers: memory.arrayBuffers,
+    handles: handles.size, pending_requests: pending.size,
+    active_fetches: pageState?.fetches || 0, error_listeners: errorListeners.size,
+    has_document: Boolean(window), confirm_armed: Boolean(confirmScope) };
+}
+
+function assertQuiescentForGC() {
+  if (window || pageState || handles.size || pending.size || errorListeners.size || confirmScope) {
+    throw new Error("UNSAFE_DIAGNOSTIC_GC: reset the worker document first");
   }
+}
+
+async function collectDiagnosticGarbage() {
+  if (process.env.SPECDRIVE_DIAGNOSTIC_GC !== "1" || process.versions.bun) {
+    throw new Error("UNSUPPORTED_DIAGNOSTIC_GC: requires explicit Node.js opt-in");
+  }
+  assertQuiescentForGC();
+  // A local inspector session, without an externally listening inspector port.
+  // Disconnect after the callback has returned, not from inside the callback.
+  const { Session } = require("node:inspector");
+  const session = new Session();
+  session.connect();
+  try {
+    await new Promise((resolve, reject) => {
+      session.post("HeapProfiler.collectGarbage", error => error ? reject(error) : resolve());
+    });
+  } finally {
+    session.disconnect();
+  }
+  assertQuiescentForGC();
+  return { ...memoryState(), gc_completed: true };
+}
+
+async function execute(message) {
+  if (message.command === "memory_state") return memoryState();
+  if (message.command === "diagnostic_collect_garbage") return collectDiagnosticGarbage();
   if (message.command === "reset_document") {
     // Never allow outstanding Rack work or a confirmation to cross test boundaries.
     if (pending.size || pageState?.fetches || confirmScope) throw new Error("UNSAFE_WORKER_RESET: outstanding work");
