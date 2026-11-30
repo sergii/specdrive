@@ -143,4 +143,4 @@ function installFullscreenDetection(win) {
     fullscreenEnabled: { configurable: true, get() { return false; } }
   });
 }
-module.exports = { installLogicalDOM, installFullscreenDetection };
+module.exports = { installLogicalDOM, installFullscreenDetection, installDialogs };
