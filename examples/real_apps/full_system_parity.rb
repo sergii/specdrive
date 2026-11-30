@@ -77,8 +77,8 @@ begin
     File.binwrite(helper,patched)
     candidate_env = {"DOMSTRIDE_ASSETS"=>"bundle","DOMSTRIDE_PERFORMANCE_PROFILE"=>"compatible"}
     if app == "writebook"
-      candidate_env["SPECDRIVE_DOM_PROFILE"] = "fullscreen-detection-dialogs-scroll-intent"
-      result[:candidate] = "SpecDrive compatible; asset bundle; experimental fullscreen detection, logical dialogs and scroll intent (no animation)"
+      candidate_env["SPECDRIVE_DOM_PROFILE"] = "fullscreen-detection-dialogs-scroll-intent-native-form"
+      result[:candidate] = "SpecDrive compatible; asset bundle; experimental fullscreen detection, logical dialogs, scroll intent and explicit non-Turbo native form navigation"
     end
     result[:phases][:specdrive] = run(output,"specdrive",command,env: candidate_env)
   end
