@@ -88,6 +88,67 @@ function installScroll(win) {
   });
   win.scroll = win.scrollTo = (first, second) => move(false, first, second);
   win.scrollBy = (first, second) => move(true, first, second);
+  return move;
+}
+
+// Explicit logical offsets, not measured scroll range or physical geometry.
+// Nonnegative LTR/top-to-bottom coordinates only; no scroll animation.
+function installElementScroll(win, state, moveWindow) {
+  const proto = win.Element.prototype;
+  const positions = new WeakMap();
+  // In standards mode the root element aliases the window scroll state.
+  // Quirks-mode body/root rules are not modeled.
+  const isRoot = node => win.document.compatMode === "CSS1Compat" &&
+    node === win.document.documentElement;
+  const position = node => {
+    if (!(node instanceof win.Element)) throw new TypeError("Expected Element");
+    if (!positions.has(node)) positions.set(node, { x: 0, y: 0, pending: false });
+    return positions.get(node);
+  };
+  const number = value => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  };
+  function move(node, relative, first, second) {
+    const p = position(node);
+    const options = first !== null && typeof first === "object" ? first : {left:first, top:second};
+    const behavior = options.behavior ?? "auto";
+    if (!["auto","instant","smooth"].includes(behavior)) throw new TypeError("Invalid scroll behavior");
+    if (behavior === "smooth") throw new Error("UNSUPPORTED_SMOOTH_SCROLL");
+    if (!node.isConnected) return;
+    if (win.document.compatMode !== "CSS1Compat" &&
+        (node === win.document.documentElement || node === win.document.body)) {
+      throw new Error("UNSUPPORTED_QUIRKS_ROOT_SCROLL");
+    }
+    const css = win.getComputedStyle(node);
+    if (css.direction === "rtl" || (css.writingMode && css.writingMode !== "horizontal-tb")) {
+      throw new Error("UNSUPPORTED_ELEMENT_SCROLL_DIRECTION");
+    }
+    if (isRoot(node)) return moveWindow(relative, first, second);
+    const x = options.left === undefined ? p.x : Math.max(0, (relative ? p.x : 0) + number(options.left));
+    const y = options.top === undefined ? p.y : Math.max(0, (relative ? p.y : 0) + number(options.top));
+    if (x === p.x && y === p.y) return;
+    p.x = x;
+    p.y = y;
+    if (!p.pending) {
+      p.pending = true;
+      win.setTimeout(() => {
+        p.pending = false;
+        if (!node.isConnected || state.disposed) return;
+        state.activity += 1;
+        node.dispatchEvent(new win.Event("scroll", { bubbles: false, cancelable: false }));
+      }, 0);
+    }
+  }
+  // The prototype is scoped to this document's realm; never patch a real browser.
+  const absolute = function(first, second) { move(this, false, first, second); };
+  Object.defineProperties(proto, {
+    scroll: { configurable:true, writable:true, value:absolute },
+    scrollTo: { configurable:true, writable:true, value:absolute },
+    scrollBy: { configurable:true, writable:true, value:function(first, second) { move(this,true,first,second); } },
+    scrollLeft: { configurable:true, get:function() { return isRoot(this) ? win.scrollX : position(this).x; }, set:function(value) { move(this,false,{left:value}); } },
+    scrollTop: { configurable:true, get:function() { return isRoot(this) ? win.scrollY : position(this).y; }, set:function(value) { move(this,false,{top:value}); } }
+  });
 }
 
 // Scroll intent is observable, not a fabricated physical position.
@@ -112,11 +173,36 @@ function installScrollIntent(win, state, { allowSmoothIntent = false } = {}) {
   });
 }
 
+// A document with no layout has no range boxes. This opt-in model returns
+// an empty result, never an estimated caret position or text geometry.
+function installEmptyRangeGeometry(win) {
+  const proto = win.Range.prototype;
+  const names = ["getClientRects", "getBoundingClientRect"];
+  if (names.every(name => typeof proto[name] === "function")) return;
+  if (names.some(name => name in proto)) throw new Error("UNSUPPORTED_PARTIAL_RANGE_GEOMETRY");
+  // collapsed is inherited from AbstractRange; use a Range-only native
+  // getter so StaticRange and forged receivers are rejected as well.
+  const validateRange = Object.getOwnPropertyDescriptor(proto, "commonAncestorContainer")?.get;
+  if (typeof validateRange !== "function") throw new Error("UNSUPPORTED_RANGE_RECEIVER_VALIDATION");
+  Object.defineProperties(proto, {
+    getClientRects: { configurable:true, writable:true, value:function() {
+      validateRange.call(this); // Validate the native Range receiver.
+      // Empty list-like object, not a native DOMRectList brand.
+      return Object.freeze({length:0,item() {return null;},*[Symbol.iterator]() {}});
+    }},
+    getBoundingClientRect: { configurable:true, writable:true, value:function() {
+      validateRange.call(this);
+      return new win.DOMRect(0,0,0,0);
+    }}
+  });
+}
+
 function installLogicalDOM(win, state) {
   installVisibility(win);
   installDialogs(win);
-  installScroll(win);
+  const moveWindow = installScroll(win);
   installScrollIntent(win, state);
+  if (state.domProfile === "logical-element-scroll") installElementScroll(win, state, moveWindow);
 }
 // Experimental API-surface compatibility only: no real fullscreen, trusted
 // activation, top-layer behavior, or layout. Requests must not report success.
@@ -143,4 +229,4 @@ function installFullscreenDetection(win) {
     fullscreenEnabled: { configurable: true, get() { return false; } }
   });
 }
-module.exports = { installLogicalDOM, installFullscreenDetection, installDialogs, installScrollIntent };
+module.exports = { installEmptyRangeGeometry, installLogicalDOM, installFullscreenDetection, installDialogs, installScrollIntent };
