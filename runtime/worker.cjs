@@ -186,6 +186,7 @@ function installBridge(win, state) {
     if (win.FormData && options.body instanceof win.FormData) options.body = await forms.nodeFormData(win, options.body);
     const req = input instanceof Request ? new Request(input, options) : new Request(new URL(typeof input === "string" ? input : input.url || input.href, win.location.href), options);
     req.signal.throwIfAborted();
+    if (req.url.startsWith("blob:") && state.fetchBlobURL) return await state.fetchBlobURL(req);
     let body = null, encoding = null;
     if (!["GET", "HEAD"].includes(req.method)) {
       if ((req.headers.get("content-type") || "").startsWith("multipart/form-data;")) {
@@ -265,7 +266,10 @@ function prepareWindow(win, bridge, state) {
   if (["fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installScrollIntent(win, state, { allowSmoothIntent: true });
   if (bridge) {
     installBridge(win, state);
-    if (state.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") forms.installNativeFormNavigation(win, state, engine);
+    if (state.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
+      forms.installNativeFormNavigation(win, state, engine);
+      forms.installBlobURLs(win, state);
+    }
     if (engine === "jsdom" || engine === "jsdom31") installOriginScroll(win);
     if (state.websocketUrl && typeof win.WebSocket !== "function") throw new Error("UNSUPPORTED_WEBSOCKET_ENGINE");
     if (typeof win.WebSocket === "function") installWebSocket(win, state);
@@ -550,6 +554,7 @@ async function execute(message) {
     if (pending.size || pageState?.fetches || confirmScope) throw new Error("UNSAFE_WORKER_RESET: outstanding work");
     if (window) {
       pageState.disposed = true;
+      pageState.clearBlobURLs?.();
       pageState.closeSockets?.();
       pageState.observer?.disconnect();
       pageState.clock?.timers.clear();
@@ -594,6 +599,8 @@ async function execute(message) {
     }
     mark("mount.assets_total");
     if (window) {
+      pageState?.clearBlobURLs?.();
+      if (pageState?.clearBlobURLs) pageState.disposed = true;
       pageState?.closeSockets?.();
       pageState?.observer?.disconnect();
       pageState?.clock?.timers.clear();
@@ -802,6 +809,6 @@ async function main() {
   });
   await new Promise(resolve => lines.on("close", resolve));
   await queue;
-  if (window) { pageState?.closeSockets?.(); pageState?.observer?.disconnect(); pageState?.clock?.timers.clear(); await closeWindow(window); }
+  if (window) { pageState?.clearBlobURLs?.(); pageState?.closeSockets?.(); pageState?.observer?.disconnect(); pageState?.clock?.timers.clear(); await closeWindow(window); }
 }
 main().catch(error => { process.stderr.write(error.stack + "\n"); process.exitCode = 1; });
