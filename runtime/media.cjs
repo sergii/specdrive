@@ -18,6 +18,9 @@ function installStaticMedia(win) {
     if (match) return match[1] === "light";
     match = text.match(/^\(\s*orientation\s*:\s*(portrait|landscape)\s*\)$/);
     if (match) return match[1] === "landscape";
+    // A static desktop browser document is not an installed PWA.
+    match = text.match(/^\(\s*display-mode\s*:\s*(browser|standalone)\s*\)$/);
+    if (match) return match[1] === "browser";
     throw new Error("UNSUPPORTED_MEDIA_QUERY: " + query);
   };
   win.matchMedia = query => {
