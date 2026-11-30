@@ -15,7 +15,8 @@ session.get("/")
 end
 doc = Nokogiri::HTML(session.response.body)
 maps = doc.css("script[type=importmap]").map { |node| JSON.parse(node.text) }
-imports = maps.flat_map { |map| map.fetch("imports", {}).keys }.uniq.sort
+entries = maps.flat_map { |map| map.fetch("imports", {}).to_a }.to_h
+imports = entries.keys.sort
 puts JSON.generate(root_status: session.response.status, map_count: maps.length, import_keys: imports,
   active_storage_pin: imports.include?("@rails/activestorage"), lexxy_pin: imports.include?("lexxy"))
 %w[activestorage.esm.js activestorage.js].each do |asset|
@@ -30,6 +31,16 @@ puts JSON.generate(root_status: session.response.status, map_count: maps.length,
   end
 end
 # Inspect only module specifier presence, never print rendered HTML or cookies.
+entries.each do |specifier, asset_path|
+  next unless asset_path.is_a?(String)
+  target = URI.join("http://example.test/", asset_path)
+  next unless target.host == "example.test" && target.scheme == "http"
+  session.get(target.request_uri)
+  next unless session.response.status == 200 && session.response.media_type.to_s.include?("javascript")
+  if session.response.body.match?(/["']@rails\/activestorage["']/)
+    puts JSON.generate(active_storage_reference_in: specifier, asset: target.path)
+  end
+end
 lexxy = Gem.loaded_specs.fetch("lexxy")
 puts JSON.generate(lexxy_version: lexxy.version.to_s,
   lexxy_imports_active_storage: Dir[File.join(lexxy.full_gem_path, "app/assets/javascripts/**/*.js")].any? { |file| File.read(file).include?("@rails/activestorage") })
