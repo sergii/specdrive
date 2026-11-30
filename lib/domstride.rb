@@ -57,7 +57,7 @@ module Specdrive
         raise ArgumentError, "FACE profile requires Node/jsdom"
       end
       @dom_profile = settings[:dom_profile]
-      raise ArgumentError, "Unknown DOM profile" unless %w[off logical logical-element-scroll fullscreen-detection fullscreen-detection-dialogs fullscreen-detection-dialogs-scroll-intent fullscreen-detection-dialogs-scroll-intent-native-form].include?(@dom_profile)
+      raise ArgumentError, "Unknown DOM profile" unless %w[off logical logical-element-scroll logical-element-scroll-smooth-intent fullscreen-detection fullscreen-detection-dialogs fullscreen-detection-dialogs-scroll-intent fullscreen-detection-dialogs-scroll-intent-native-form].include?(@dom_profile)
       if @dom_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
         raise ArgumentError, "Logical DOM profile requires Node/jsdom"
       end
