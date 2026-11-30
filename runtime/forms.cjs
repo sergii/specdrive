@@ -226,7 +226,7 @@ function installBlobURLs(win, state) {
   let size = 0;
   Object.defineProperties(win.URL, {
     createObjectURL: { configurable: true, writable: true, value(blob) {
-      if (!(blob instanceof win.Blob)) throw new TypeError("Expected Blob");
+      if (!(blob instanceof win.Blob)) throw new win.TypeError("Expected Blob");
       if (state.disposed) throw new Error("Document disposed");
       if (blobs.size >= 64 || size + blob.size > 2 * MAX_UPLOAD) throw new Error("Blob URL registry limit exceeded");
       const url = "blob:" + win.location.origin + "/" + randomUUID();
