@@ -35,6 +35,10 @@ def run(output, label, command, env: {})
   summary = content.scan(/(\d+) runs, (\d+) assertions, (\d+) failures, (\d+) errors, (\d+) skips/).last
   puts "#{label}: #{status.exitstatus}"
   puts content.lines.filter_map { |line| line[/CAMPFIRE_(?:BROWSER|AUTH)_[A-Z_]+ .*/] }.join("\n") if label == "selenium"
+  # Expose bounded error headlines even when a long suite truncates its CI tail.
+  if label == "specdrive"
+    puts content.lines.grep(/^(?:Specdrive::\w+|Capybara::\w+|NoMethodError|ArgumentError|Minitest::Assertion|RuntimeError|TypeError|NameError):/).map(&:strip).tally.map { |headline,count| "CANDIDATE_ERROR #{count}x #{headline[0, 500]}" }.first(40)
+  end
   puts content.lines.last(70).join
   {exit_code: status.exitstatus || 128 + status.termsig.to_i, elapsed_seconds: Process.clock_gettime(Process::CLOCK_MONOTONIC)-started,
    summary: summary && %w[runs assertions failures errors skips].zip(summary.map(&:to_i)).to_h}
@@ -111,7 +115,8 @@ begin
       candidate_env["SPECDRIVE_INTERACTION_PROFILE"] = "focus-aware"
       candidate_env["SPECDRIVE_RANGE_GEOMETRY"] = "empty-layout"
       candidate_env["SPECDRIVE_MEDIA_PROFILE"] = "static-desktop"
-      result[:candidate] = "SpecDrive compatible; asset bundle; explicit direct-eval warning allowance; patched upstream pin; real same-process Rails Action Cable async adapter; logical intersection/manual resize observers; FACE proxy, focus-aware activation, empty range geometry and static desktop media (browser display mode; no installed PWA)"
+      candidate_env["SPECDRIVE_DOM_PROFILE"] = "logical-element-scroll-smooth-intent"
+      result[:candidate] = "SpecDrive compatible; asset bundle; explicit direct-eval warning allowance; patched upstream pin; real same-process Rails Action Cable async adapter; logical intersection/manual resize observers; FACE proxy, focus-aware activation, empty range geometry and static desktop media (browser display mode; no installed PWA); logical element/window offsets and smooth scroll intent (no layout/animation)"
     end
     if app == "writebook"
       candidate_env["SPECDRIVE_DOM_PROFILE"] = "fullscreen-detection-dialogs-scroll-intent-native-form"
