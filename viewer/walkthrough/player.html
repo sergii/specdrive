@@ -2,11 +2,36 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-src 'self' about:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Walkthrough</title><style>
-*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f5f7fa;color:#172033}main{max-width:1100px;margin:auto;padding:20px}h1{font-size:clamp(22px,4vw,32px)}h2{font-size:20px}article{background:white;border:1px solid #d8dee7;border-radius:12px;padding:16px}.toolbar,.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}select,button{font:inherit;color:inherit;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:white;min-height:44px}button:disabled{opacity:.5}button:focus-visible,select:focus-visible{outline:3px solid #2563eb;outline-offset:2px}.stage{position:relative;overflow:hidden;margin:16px auto;max-width:100%;background:#edf1f5;border-radius:8px;min-height:100px}.stage img{display:block;width:100%;height:auto}.stage iframe{display:block;border:0;transform-origin:0 0}.stage .hotspot{position:absolute;transform:translate(-50%,-50%);width:40px;height:40px;min-height:0;padding:0;border:3px solid white;background:#2563eb;color:white;border-radius:50%;box-shadow:0 0 0 6px #2563eb44}.stage .hotspot[hidden]{display:none}.note{padding:16px;color:#536174}small,footer{color:#536174}progress{width:100%;accent-color:#2563eb}#notice:empty{display:none}#notice{background:#fff4d7;padding:8px;border-radius:6px}footer{margin-top:12px;font-size:13px}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f5f7fa;color:#172033}main{max-width:1100px;margin:auto;padding:20px}h1{font-size:clamp(22px,4vw,32px)}h2{font-size:20px}article{background:white;border:1px solid #d8dee7;border-radius:12px;padding:16px}.toolbar,.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}select,button{font:inherit;color:inherit;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:white;min-height:44px}button:disabled{opacity:.5}button:focus-visible,select:focus-visible{outline:3px solid #2563eb;outline-offset:2px}.stage{position:relative;overflow:hidden;margin:16px auto;max-width:100%;background:#edf1f5;border-radius:8px;min-height:100px}.stage img{display:block;width:100%;height:auto}.stage iframe{display:block;border:0;transform-origin:0 0}.stage .hotspot{position:absolute;z-index:3;transform:translate(-50%,-50%);width:44px;height:44px;min-height:44px;padding:0;border:0;background:transparent;color:#2563eb;box-shadow:none;display:grid;place-items:center;cursor:pointer}
+.stage .hotspot svg{width:28px;height:28px;filter:drop-shadow(0 0 1px white) drop-shadow(0 0 1px white);animation:action-pulse 1.6s ease-in-out infinite}
+@keyframes action-pulse{0%,100%{opacity:1}50%{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.stage .hotspot svg{animation:none}}
+.hotspot-nav{position:absolute;z-index:4;display:flex;align-items:center;gap:3px;background:white;border:1px solid #d8dee7;border-radius:7px;box-shadow:0 2px 8px #17203318;color:#334155;white-space:nowrap}
+.hotspot-nav[hidden]{display:none}.hotspot-nav button{display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;background:transparent;border:0;cursor:pointer}.hotspot-nav button:disabled{cursor:default}
+.hotspot-nav svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#hotspot-counter{font-size:11px;opacity:.75;font-variant-numeric:tabular-nums}.stage .hotspot[hidden]{display:none}.note{padding:16px;color:#536174}small,footer{color:#536174}progress{width:100%;accent-color:#2563eb}#notice:empty{display:none}#notice{background:#fff4d7;padding:8px;border-radius:6px}footer{margin-top:12px;font-size:13px}
 .context-tooltip{position:absolute;z-index:2;width:min(260px,calc(100% - 20px));background:#172033;color:white;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.4;overflow-wrap:anywhere;pointer-events:none;box-shadow:0 4px 16px #0003}.context-tooltip strong{display:block;margin-bottom:4px}.context-tooltip[hidden]{display:none}
-</style></head><body><main><h1 id="title"></h1><article aria-label="Walkthrough">
+</style>
+<!-- Lucide icons 0.456.0 | https://github.com/lucide-icons/lucide
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+-->
+</head><body><main><h1 id="title"></h1><article aria-label="Walkthrough">
 <div class="toolbar"><label for="variant">Application variant</label><select id="variant"></select><small id="viewport"></small></div>
-<p id="notice" role="status"></p><div id="stage" class="stage"><div id="media"></div><button id="hotspot" class="hotspot" aria-label="Next step" hidden>→</button><div id="context-tooltip" class="context-tooltip" aria-hidden="true" hidden><strong id="tooltip-title"></strong><span id="tooltip-description"></span></div></div>
+<p id="notice" role="status"></p><div id="stage" class="stage"><div id="media"></div><button id="hotspot" class="hotspot" aria-label="Next step" hidden></button><div id="hotspot-nav" class="hotspot-nav" role="group" aria-label="Step navigation" hidden><button id="hotspot-back" aria-label="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><span id="hotspot-counter"></span><button id="hotspot-next" aria-label="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div><div id="context-tooltip" class="context-tooltip" aria-hidden="true" hidden><strong id="tooltip-title"></strong><span id="tooltip-description"></span></div></div>
 <div aria-live="polite"><h2 id="step-title"></h2><p id="description"></p><small id="evidence"></small></div><progress id="progress" aria-label="Walkthrough progress"></progress>
 <div class="controls"><button id="back">Back</button><button id="next">Next</button><button id="restart">Restart</button><span id="counter"></span></div></article>
 <footer id="source"></footer></main><script type="application/json" id="payload">__WALKTHROUGH_PAYLOAD__</script><script>__WALKTHROUGH_SCRIPT__</script></body></html>
