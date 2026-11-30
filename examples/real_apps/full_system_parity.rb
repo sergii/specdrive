@@ -43,6 +43,10 @@ begin
   result[:phases][:setup] = run(output,"setup",["bin/rails","db:setup"])
   save.call
   abort "Database setup failed" unless result[:phases][:setup][:exit_code] == 0
+  if app == "campfire"
+    result[:phases][:importmap_diagnostics] = run(output, "importmap-diagnostics", ["bin/rails", "runner", File.expand_path("campfire_importmap_diagnostics.rb", __dir__)])
+    save.call
+  end
   # Snapshot the freshly initialized local SQLite database and storage once.
   # Do not repeat db:reset: the pinned apps hit schema-load FK errors.
   db = "storage/db/test.sqlite3"
@@ -59,7 +63,13 @@ begin
     FileUtils.cp_r("storage",snapshot)
     command = ["bin/rails","test",*paths,"--seed","12345","--verbose"]
     shim = File.expand_path("fresh_browser_reset.rb",__dir__)
-    result[:phases][:selenium] = run(output,"selenium",command,env:{"RUBYOPT"=>[ENV["RUBYOPT"],"-r#{shim}"].compact.join(" ")})
+    baseline_env = {"RUBYOPT"=>[ENV["RUBYOPT"],"-r#{shim}"].compact.join(" ")}
+    if app == "campfire"
+      diagnostics = File.expand_path("campfire_browser_diagnostics.rb", __dir__)
+      File.binwrite(helper, original + "\nrequire #{diagnostics.inspect}\nApplicationSystemTestCase.prepend(SpecdriveCampfireBrowserDiagnostics)\n")
+    end
+    result[:phases][:selenium] = run(output,"selenium",command,env: baseline_env)
+    File.binwrite(helper, original)
     save.call
     # The previous child process has exited. Replace storage only in the disposable checkout.
     FileUtils.rm_rf("storage")
