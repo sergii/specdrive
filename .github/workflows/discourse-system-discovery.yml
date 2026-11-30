@@ -1,0 +1,108 @@
+name: Discourse system spec driver discovery
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/discourse-system-discovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    container: discourse/discourse_test:release
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      RAILS_ENV: test
+      PGUSER: discourse
+      PGPASSWORD: discourse
+      LOAD_PLUGINS: '0'
+      CAPYBARA_DEFAULT_MAX_WAIT_TIME: '20'
+      EMBER_ENV: development
+      DBUS_SESSION_BUS_ADDRESS: unix:path=/dev/null
+      PLAYWRIGHT_BROWSERS_PATH: /home/discourse/.cache/ms-playwright
+      DISCOURSE_SYSTEM_TEST_HEADLESS_SHELL: '1'
+      DOMSTRIDE_ASSETS: bundle
+      DOMSTRIDE_PERFORMANCE_PROFILE: compatible
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: discourse/discourse
+          ref: 368f5bba1027f89e3e198e558314ad1eaa0032d4
+          path: upstream
+          persist-credentials: false
+      - name: Initialize services and upstream dependencies
+        working-directory: upstream
+        run: |
+          set -euxo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/discourse-results"
+          git config --global --add safe.directory "$PWD"
+          test "$(git rev-parse HEAD)" = 368f5bba1027f89e3e198e558314ad1eaa0032d4
+          ruby -v
+          node -v
+          redis-server /etc/redis/redis.conf --daemonize yes --logfile ""
+          chown -R postgres /var/run/postgresql
+          sudo -E -u postgres script/start_test_db.rb
+          sudo -u postgres psql -c "CREATE ROLE $PGUSER LOGIN SUPERUSER PASSWORD '$PGPASSWORD';"
+          mkdir -p vendor
+          ln -s /var/www/discourse/vendor/bundle vendor/bundle
+          bundle config --local path vendor/bundle
+          bundle config --local deployment true
+          bundle config --local without development
+          bundle install --jobs 3
+          pnpm install --frozen-lockfile
+          bin/rake db:create db:migrate
+          script/assemble_ember_build.rb
+          pnpm exec playwright install chromium
+          bin/rake assets:precompile:asset_processor assets:precompile:pretty_text
+      - name: Inventory and original Playwright reference
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          out="$GITHUB_WORKSPACE/discourse-results"
+          find spec/system -name '*_spec.rb' -type f | sort > "$out/core-system-files.txt"
+          test -s "$out/core-system-files.txt"
+          selected="$(head -n 1 "$out/core-system-files.txt")"
+          printf '%s\n' "$selected" > "$out/selected.txt"
+          sha256sum "$selected" spec/rails_helper.rb > "$out/original.sha256"
+          bin/rspec "$selected" --seed 12345 --format documentation --format json --out "$out/playwright.json" 2>&1 | tee "$out/playwright.log"
+          ruby -rjson -e 's=JSON.parse(File.read(ARGV[0])).fetch("summary"); abort "Baseline not fully green" unless s.fetch("example_count") > 0 && s.fetch("failure_count") == 0 && s.fetch("pending_count") == 0' "$out/playwright.json"
+      - name: Install local candidate and substitute driver only
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          out="$GITHUB_WORKSPACE/discourse-results"
+          selected="$(cat "$out/selected.txt")"
+          cp spec/rails_helper.rb "$out/rails_helper.original.rb"
+          cp Gemfile "$out/Gemfile.original"
+          cp Gemfile.lock "$out/Gemfile.lock.original"
+          trap 'cp "$out/rails_helper.original.rb" spec/rails_helper.rb; cp "$out/Gemfile.original" Gemfile; cp "$out/Gemfile.lock.original" Gemfile.lock' EXIT
+          printf '\ngem "specdrive", path: "%s", require: false\n' "$GITHUB_WORKSPACE" >> Gemfile
+          bundle config --local deployment false
+          bundle config --local frozen false
+          bundle install --jobs 3
+          (cd "$GITHUB_WORKSPACE" && npm install --no-audit --no-fund)
+          bin/rake db:drop db:create db:migrate
+          redis-cli FLUSHDB
+          ruby -e 'p="spec/rails_helper.rb";s=File.read(p);old="    driven_by SystemDrivers.driver_for(example)"; abort "Unexpected driver setup" unless s.scan(old).size==1; File.write(p,s.sub(old,"    require \"domstride/rails\"\n    driven_by :domstride"))'
+          # Do not bypass any upstream browser-specific hooks or assertions.
+          set +e
+          bin/rspec "$selected" --seed 12345 --format documentation --format json --out "$out/specdrive.json" 2>&1 | tee "$out/specdrive.log"
+          code=${PIPESTATUS[0]}
+          set -e
+          printf '%s\n' "$code" > "$out/specdrive-exit.txt"
+          cp "$out/rails_helper.original.rb" spec/rails_helper.rb
+          sha256sum -c "$out/original.sha256"
+          ruby -rjson -e 'a,b=ARGV.map{|p|JSON.parse(File.read(p))}; sa,sb=a.fetch("summary"),b.fetch("summary"); abort "Discovery failed" unless sb.fetch("failure_count")==0 && sb.fetch("pending_count")==0 && sa.fetch("example_count")==sb.fetch("example_count") && a.fetch("examples").map{|e|e.fetch("id")}.sort==b.fetch("examples").map{|e|e.fetch("id")}.sort' "$out/playwright.json" "$out/specdrive.json"
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: discourse-system-discovery
+          path: discourse-results/
+          if-no-files-found: warn
