@@ -69,4 +69,35 @@ class ObserverProfileTest < Minitest::Test
       assert_equal 0, page.notify_resize("#target", width: 700, height: 100)
     end
   end
+  def test_combined_profile_keeps_intersections_logical_and_resize_explicit
+    with_page("logical-visible-manual-resize") do |page|
+      page.mount_html(<<~HTML)
+        <p id="target">Target</p><output id="intersection">Pending</output><output id="size">Pending</output>
+        <script>
+          const target = document.getElementById("target");
+          window.intersection = new IntersectionObserver(entries => {
+            document.getElementById("intersection").textContent = String(entries[0].isIntersecting);
+          });
+          window.resize = new ResizeObserver(entries => {
+            document.getElementById("size").textContent = entries[0].contentRect.width + "x" + entries[0].contentRect.height;
+          });
+          intersection.observe(target);
+          resize.observe(target);
+        </script>
+      HTML
+      assert page.wait_for_text("#intersection", "true")
+      assert_equal "Pending", page.text("#size")
+      page.execute_script("document.getElementById('target').style.width = '500px'")
+      assert_equal "Pending", page.text("#size")
+      assert_equal 1, page.notify_resize("#target", width: 320, height: 80)
+      assert_equal "320x80", page.text("#size")
+      assert_equal 0, page.notify_resize("#target", width: 320, height: 80)
+      assert_equal 1, page.notify_resize("#target", width: 640, height: 100)
+      assert_equal "640x100", page.text("#size")
+      page.execute_script("resize.disconnect()")
+      assert_equal 0, page.notify_resize("#target", width: 700, height: 100)
+      assert_equal "640x100", page.text("#size")
+    end
+  end
+
 end
