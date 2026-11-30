@@ -5,7 +5,7 @@ const { VirtualClock } = require("./virtual_clock.cjs");
 const forms = require("./forms.cjs");
 const { installWebSocket } = require("./websocket.cjs");
 const { installStaticMedia } = require("./media.cjs");
-const { installLogicalDOM, installFullscreenDetection, installDialogs, installScrollIntent } = require("./logical_dom.cjs");
+const { installLogicalDOM, installFullscreenDetection, installDialogs, installScrollIntent, installEmptyRangeGeometry } = require("./logical_dom.cjs");
 const { installObservers } = require("./observers.cjs");
 let pageState;
 let commandPhases = null;
@@ -119,7 +119,7 @@ function nodeAction(message) {
     case "disabled": return node.matches(":disabled");
     case "checked": return Boolean(node.checked);
     case "selected": return Boolean(node.selected);
-    case "click": node.click(); return true;
+    case "click": return forms.activate(node, pageState?.interactionProfile === "focus-aware");
     case "select_option": return forms.selectOption(window, node, true);
     case "unselect_option": return forms.selectOption(window, node, false);
     case "send_keys": return forms.sendKeys(window, node, message.keys);
@@ -131,14 +131,15 @@ function nodeAction(message) {
         if (typeof message.value !== "boolean" || (node.type === "radio" && !message.value)) throw new Error("UNSUPPORTED_SET");
         if (node.matches(":disabled")) throw new Error("Element is disabled");
         // Preserve native activation events and radio-group behavior.
-        if (node.checked !== message.value) node.click();
+        if (node.checked !== message.value) forms.activate(node, pageState?.interactionProfile === "focus-aware");
         return true;
       }
+      if (pageState?.formProfile === "face-proxy" && forms.clickNonEditableFormHost(window, node, message.value, pageState?.interactionProfile === "focus-aware")) return true;
       if (!["INPUT", "TEXTAREA"].includes(node.tagName) || ["checkbox", "radio", "file", "button", "submit"].includes(node.type)) throw new Error("UNSUPPORTED_SET");
       if (node.disabled || node.readOnly) throw new Error("Element is disabled or readonly");
-      if (pageState?.domProfile === "logical") node.focus();
+      if (["logical", "logical-element-scroll"].includes(pageState?.domProfile)) node.focus();
       node.value = String(message.value);
-      if (pageState?.domProfile === "logical" && typeof node.selectionStart === "number") node.setSelectionRange(node.value.length, node.value.length);
+      if (["logical", "logical-element-scroll"].includes(pageState?.domProfile) && typeof node.selectionStart === "number") node.setSelectionRange(node.value.length, node.value.length);
       node.dispatchEvent(new window.Event("input", { bubbles: true }));
       node.dispatchEvent(new window.Event("change", { bubbles: true }));
       return true;
@@ -259,7 +260,8 @@ function prepareWindow(win, bridge, state) {
   installErrorCapture(win);
   installConfirm(win);
   if (state.mediaProfile === "static-desktop") installStaticMedia(win);
-  if (state.domProfile === "logical") installLogicalDOM(win, state);
+  if (["logical", "logical-element-scroll"].includes(state.domProfile)) installLogicalDOM(win, state);
+  if (state.rangeGeometry === "empty-layout") installEmptyRangeGeometry(win);
   if (["fullscreen-detection", "fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installFullscreenDetection(win);
   if (["fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installDialogs(win);
   // Record smooth scroll requests only; never synthesize animation or scroll completion.
@@ -270,7 +272,7 @@ function prepareWindow(win, bridge, state) {
       forms.installNativeFormNavigation(win, state, engine);
       forms.installBlobURLs(win, state);
     }
-    if (engine === "jsdom" || engine === "jsdom31") installOriginScroll(win);
+    if ((engine === "jsdom" || engine === "jsdom31") && state.domProfile !== "logical-element-scroll") installOriginScroll(win);
     if (state.websocketUrl && typeof win.WebSocket !== "function") throw new Error("UNSUPPORTED_WEBSOCKET_ENGINE");
     if (typeof win.WebSocket === "function") installWebSocket(win, state);
   }
@@ -416,7 +418,7 @@ function action(message) {
     case "node_action": return nodeAction(message);
     case "current_url": return window.location.href;
     case "html": return window.document.documentElement.outerHTML;
-    case "click": element(message.selector).click(); return true;
+    case "click": return forms.activate(element(message.selector), pageState?.interactionProfile === "focus-aware");
     case "fill": {
       const node = element(message.selector);
       node.value = message.value;
@@ -594,7 +596,7 @@ async function execute(message) {
         const reply = await rackRequest(url, "GET");
         if (typeof reply.websocket_cookie === "string") websocketCookie = reply.websocket_cookie;
         return reply;
-      }, message.asset_warnings, commandPhases, assetParser, assetVirtualConsole);
+      }, message.asset_warnings, commandPhases, assetParser, assetVirtualConsole, message.stylesheet_profile);
       prepared.html = resolved.html;
       moduleCode = resolved.moduleCode;
       importmapOutcome = resolved.importmapCache;
@@ -611,7 +613,7 @@ async function execute(message) {
     }
     mark("mount.close_previous");
     handles.clear(); identities = new WeakMap();
-    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, fetches: 0, activity: 0 };
+    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, rangeGeometry: message.range_geometry, fetches: 0, activity: 0 };
     if (pageState.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
       if (!message.bridge || message.clock === "virtual" || message.bundle) throw new Error("UNSUPPORTED_NATIVE_FORM_MOUNT");
       const { html, bundle, ...options } = message;
