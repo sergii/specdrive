@@ -16,6 +16,9 @@ digests = -> { paths.to_h { |p| [p, Digest::SHA256.file(p).hexdigest] } }
 original_digests = digests.call
 helper = "test/application_system_test_case.rb"
 original = File.binread(helper)
+importmap_path = "config/importmap.rb"
+original_importmap = File.binread(importmap_path)
+repair_pin = app == "campfire" && ENV["CAMPFIRE_PIN_ACTIVESTORAGE"] == "1"
 abort "Unexpected Selenium driver" unless original.match?(/driven_by :selenium, using: :headless_chrome/)
 result = {app: app, revision: revision, ruby: RUBY_VERSION, files: original_digests,
   baseline: "Selenium Chrome; fresh browser per test teardown workaround", candidate: "SpecDrive compatible; asset bundle",
@@ -31,6 +34,7 @@ def run(output, label, command, env: {})
   content = File.read(log)
   summary = content.scan(/(\d+) runs, (\d+) assertions, (\d+) failures, (\d+) errors, (\d+) skips/).last
   puts "#{label}: #{status.exitstatus}"
+  puts content.lines.grep(/^CAMPFIRE_BROWSER_/).join if label == "selenium"
   puts content.lines.last(70).join
   {exit_code: status.exitstatus || 128 + status.termsig.to_i, elapsed_seconds: Process.clock_gettime(Process::CLOCK_MONOTONIC)-started,
    summary: summary && %w[runs assertions failures errors skips].zip(summary.map(&:to_i)).to_h}
@@ -46,6 +50,14 @@ begin
   if app == "campfire"
     result[:phases][:importmap_diagnostics] = run(output, "importmap-diagnostics", ["bin/rails", "runner", File.expand_path("campfire_importmap_diagnostics.rb", __dir__)])
     save.call
+    if repair_pin
+      abort "Unexpected existing Active Storage pin" if original_importmap.match?(/^\s*pin\s+["']@rails\/activestorage["']/)
+      File.binwrite(importmap_path, original_importmap + "\n# Diagnostic experiment only\npin \"@rails/activestorage\", to: \"activestorage.esm.js\"\n")
+      result[:upstream_configuration] = "temporary Active Storage ESM importmap pin, identical in both arms"
+      result[:phases][:patched_importmap_diagnostics] = run(output, "patched-importmap-diagnostics", ["bin/rails", "runner", File.expand_path("campfire_importmap_diagnostics.rb", __dir__)])
+      abort "Patched importmap diagnostic failed" unless result[:phases][:patched_importmap_diagnostics][:exit_code] == 0
+      save.call
+    end
   end
   # Snapshot the freshly initialized local SQLite database and storage once.
   # Do not repeat db:reset: the pinned apps hit schema-load FK errors.
@@ -106,12 +118,18 @@ begin
   else
     "full_system_suite_passed"
   end
-  result[:speedup] = a[:elapsed_seconds]/b[:elapsed_seconds] if result[:status] == "full_system_suite_passed"
+  if result[:status] == "full_system_suite_passed"
+    result[:status] = "patched_upstream_full_system_suite_passed" if repair_pin
+    result[:speedup] = a[:elapsed_seconds]/b[:elapsed_seconds] unless repair_pin
+  end
 ensure
   File.binwrite(helper,original)
+  File.binwrite(importmap_path, original_importmap) if repair_pin
+  result[:importmap_restored] = File.binread(importmap_path) == original_importmap
   result[:original_tests_unchanged] = original_digests == digests.call && paths == Dir["test/system/**/*_test.rb"].sort
   result[:helper_restored] = File.binread(helper) == original
   save.call
   puts JSON.pretty_generate(result)
 end
-abort "Full suite parity not verified" unless result[:status] == "full_system_suite_passed" && result[:original_tests_unchanged] && result[:helper_restored]
+expected_status = repair_pin ? "patched_upstream_full_system_suite_passed" : "full_system_suite_passed"
+abort "Full suite parity not verified" unless result[:status] == expected_status && result[:original_tests_unchanged] && result[:helper_restored] && result[:importmap_restored]
