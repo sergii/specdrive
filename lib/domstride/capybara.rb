@@ -133,7 +133,7 @@ module Specdrive
       end
 
       def send_keys(*keys)
-        command("send_keys", keys: Node.encode_keys(keys))
+        command("send_keys", keys: Node.encode_keys(keys, focus_aware: @settings[:interaction_profile] == "focus-aware"))
       end
 
       def accept_modal(type, **options, &block)
@@ -323,10 +323,14 @@ module Specdrive
         home: "Home", end: "End", enter: "Enter", return: "Enter", escape: "Escape", tab: "Tab"
       }.freeze
 
-      def self.encode_keys(keys)
+      def self.encode_keys(keys, focus_aware: false)
         keys.map do |key|
           if key.is_a?(String)
             { kind: "text", value: key }
+          elsif focus_aware && %i[up arrow_up].include?(key)
+            { kind: "special", value: "ArrowUp" }
+          elsif focus_aware && key == [:control, :enter]
+            { kind: "chord", value: "Enter", control: true }
           elsif KEY_NAMES.key?(key)
             { kind: "special", value: KEY_NAMES.fetch(key) }
           else
@@ -336,7 +340,7 @@ module Specdrive
       end
 
       def send_keys(*keys)
-        operation("send_keys", keys: self.class.encode_keys(keys))
+        operation("send_keys", keys: self.class.encode_keys(keys, focus_aware: driver.worker.settings[:interaction_profile] == "focus-aware"))
       end
 
       def attach_files(value)
