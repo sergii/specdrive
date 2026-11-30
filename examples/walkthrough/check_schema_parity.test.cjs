@@ -9,6 +9,9 @@ const png=m=>m.variants[0].steps[0];
 const dom=m=>m.variants[1].steps.find(s=>s.evidence?.kind==="dom_snapshot");
 const cases=[
   ["baseline",true,true,m=>{}],
+  ["select action",true,true,m=>png(m).action="select"],
+  ["submit action",true,true,m=>png(m).action="submit"],
+  ["unknown action",false,false,m=>png(m).action="invented"],
   ["additive fields",true,true,m=>{m.future={version:2};png(m).future=true}],
   ["ASCII title at limit",true,true,m=>m.title="x".repeat(256)],
   ["UTF-8 title at byte limit",true,true,m=>m.title="🐾".repeat(64)],
