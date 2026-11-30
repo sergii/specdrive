@@ -122,7 +122,7 @@ function nodeAction(message) {
     case "click": return forms.activate(node, pageState?.interactionProfile === "focus-aware");
     case "select_option": return forms.selectOption(window, node, true);
     case "unselect_option": return forms.selectOption(window, node, false);
-    case "send_keys": return forms.sendKeys(window, node, message.keys);
+    case "send_keys": return forms.sendKeys(window, node, message.keys, false, pageState?.interactionProfile === "focus-aware");
     case "attach_files":
       if (engine === "happy-dom") throw new Error("UNSUPPORTED_FILE_ENGINE");
       return forms.attachFiles(window, node, message.files);
@@ -405,7 +405,7 @@ function element(selector) {
 
 function action(message) {
   switch (message.command) {
-    case "send_keys": return forms.sendPageKeys(window, message.keys);
+    case "send_keys": return forms.sendPageKeys(window, message.keys, pageState?.interactionProfile === "focus-aware");
     case "observer_intersection":
       if (!pageState?.notifyIntersection) throw new Error("Observer profile is disabled");
       return pageState.notifyIntersection(element(message.selector), message.intersecting);
@@ -649,7 +649,7 @@ async function execute(message) {
   if (message.command === "batch") {
     for (const [index, command] of message.commands.entries()) {
       try {
-        action(command);
+        await action(command);
         if (message.settling === "tracked") await settle(pageState);
         checkJavaScript();
       } catch (error) {
