@@ -24,6 +24,11 @@ class MediaTest < Minitest::Test
       assert_equal "true,false,true,false", page.text("#result")
       assert_equal "(height: 1000px)", page.evaluate_script('matchMedia("(height: 1000px)").media')
       assert_equal true, page.evaluate_script('matchMedia("(height: 1000px)").matches')
+      assert_equal true, page.evaluate_script('matchMedia("(display-mode: browser)").matches')
+      assert_equal false, page.evaluate_script('matchMedia("(display-mode: standalone)").matches')
+      assert_match(/UNSUPPORTED_MEDIA_QUERY/, assert_raises(Domstride::JavaScriptError) {
+        page.evaluate_script('matchMedia("(display-mode: fullscreen)").matches')
+      }.message)
       assert_match(/UNSUPPORTED_MEDIA_QUERY/, assert_raises(Domstride::JavaScriptError) {
         page.evaluate_script('matchMedia("(unknown-feature: foo)").matches')
       }.message)
