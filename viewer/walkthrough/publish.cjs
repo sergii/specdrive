@@ -25,6 +25,10 @@ function publicationPayload(loaded){
 }
 function publishWalkthrough(input,destination,{approved=false}={}){
   if(approved!==true)throw Error("Explicit --reviewed-synthetic approval required");
+  return writePublication(input,destination,"operator-reviewed-synthetic");
+}
+function preparePublication(input,destination){return writePublication(input,destination,"requires-exact-byte-review")}
+function writePublication(input,destination,review){
   const loaded=publicationPayload(loadWalkthrough(input)),{manifest}=loaded;
   destination=path.resolve(destination);
   if(occupied(destination))throw Error("Destination exists");
@@ -46,7 +50,7 @@ function publishWalkthrough(input,destination,{approved=false}={}){
     const files={"index.html":html,"README.md":markdown.join("\n"),"guide.mdx":[markdown[0],"",mdxIframe,"",...markdown.slice(2)].join("\n"),"embed.txt":iframe+"\n"};
     for(const [name,bytes] of Object.entries(files))fs.writeFileSync(path.join(temp,name),bytes,{flag:"wx",mode:0o600});
     const inventory=[player,...Object.keys(files)].sort().map(file=>{const bytes=fs.readFileSync(path.join(temp,file));return {file,size_bytes:bytes.length,sha256:crypto.createHash("sha256").update(bytes).digest("hex")}});
-    fs.writeFileSync(path.join(temp,"publication.json"),JSON.stringify({format:"viewer.walkthrough-publication",schema_version:1,guide_id:manifest.guide_id,review:"operator-reviewed-synthetic",variants:variants.map(({steps,...v})=>({...v,step_count:steps.length})),files:inventory},null,2)+"\n",{flag:"wx",mode:0o600});
+    fs.writeFileSync(path.join(temp,"publication.json"),JSON.stringify({format:"viewer.walkthrough-publication",schema_version:1,guide_id:manifest.guide_id,review,variants:variants.map(({steps,...v})=>({...v,step_count:steps.length})),files:inventory},null,2)+"\n",{flag:"wx",mode:0o600});
     if(occupied(destination))throw Error("Destination exists");
     fs.renameSync(temp,destination);
     return destination;
@@ -56,4 +60,4 @@ if(require.main===module){
   if(process.argv.length!==5||process.argv[2]!=="--reviewed-synthetic"){console.error("Usage: node publish.cjs --reviewed-synthetic BUNDLE NEW_DIRECTORY");process.exitCode=1}
   else{try{console.log(publishWalkthrough(process.argv[3],process.argv[4],{approved:true}))}catch(e){console.error(e.message);process.exitCode=1}}
 }
-module.exports={publishWalkthrough};
+module.exports={publishWalkthrough,preparePublication};
