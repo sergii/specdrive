@@ -43,7 +43,7 @@ test("find a listing and produce independent evidence",async({page})=>{
   await expect(page.getByRole("heading",{name:"Travel carrier"})).toBeVisible();
   await expect(page.getByText("A gently used dog carrier.")).toBeVisible();
   await capture("inspect-listing","Inspect the listing","Read the item description.","other");
-  const source={producer:"nextjs-playwright",run_id:process.env.WALKTHROUGH_RUN_ID||"local-reference",...(process.env.GITHUB_SHA?{commit:process.env.GITHUB_SHA}:{})};
+  const source={private_reference_extension:"P5_SYNTHETIC_METADATA_CANARY",producer:"nextjs-playwright",run_id:process.env.WALKTHROUGH_RUN_ID||"local-reference",...(process.env.GITHUB_SHA?{commit:process.env.GITHUB_SHA}:{})};
   const variants=[{id:"desktop-png",application:"desktop",viewport,source:{...source,viewport_basis:"captured"},steps:screenshots},{id:"desktop-dom",application:"desktop",viewport,source:{...source,viewport_basis:"reconstruction"},steps:snapshots}];
   if(!process.env.WALKTHROUGH_OUTPUT)throw Error("WALKTHROUGH_OUTPUT required");
   writeWalkthrough(path.resolve(process.env.WALKTHROUGH_OUTPUT),{guide_id:"find-a-listing",title:"Next.js reference: Find a listing",variants});
