@@ -379,4 +379,54 @@ function clickNonEditableFormHost(win, node, value, focusAware = false) {
   return true;
 }
 
-module.exports = { activate, clickNonEditableFormHost, selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, installNativeFormNavigation, installBlobURLs, MAX_UPLOAD };
+// Synthetic string clipboard payloads only. No OS clipboard, trusted paste,
+// file transfers, drag/drop behavior, or automatic editing default action.
+function installSyntheticClipboard(win) {
+  const hasTransfer = typeof win.DataTransfer === "function";
+  const hasClipboard = typeof win.ClipboardEvent === "function";
+  if (hasTransfer && hasClipboard) return;
+  if (hasTransfer || hasClipboard) throw new Error("UNSUPPORTED_PARTIAL_CLIPBOARD_IMPLEMENTATION");
+  const payloads = new WeakMap();
+  const format = value => {
+    const name = String(value).toLowerCase();
+    return name === "text" ? "text/plain" : name === "url" ? "text/uri-list" : name;
+  };
+  const emptyFiles = Object.freeze(Object.defineProperty([], "item", { value: () => null }));
+  class DataTransfer extends win.Object {
+    constructor() { super(); payloads.set(this, new Map()); }
+    get types() { return Object.freeze(Array.from(payloads.get(this).keys())); }
+    get files() { return emptyFiles; }
+    get items() {
+      // Read-only snapshot of string items; mutations go through setData/clearData.
+      const items = Array.from(payloads.get(this), ([type, value]) => Object.freeze({
+        kind: "string", type,
+        getAsFile: () => null,
+        getAsString(callback) {
+          if (typeof callback === "function") win.setTimeout(() => callback(value), 0);
+        }
+      }));
+      Object.defineProperty(items, "item", { value: index => items[index] ?? null });
+      return Object.freeze(items);
+    }
+    setData(type, data) { payloads.get(this).set(format(type), String(data)); }
+    getData(type) { return payloads.get(this).get(format(type)) ?? ""; }
+    clearData(type) {
+      const data = payloads.get(this);
+      if (type === undefined) data.clear(); else data.delete(format(type));
+    }
+  }
+  class ClipboardEvent extends win.Event {
+    constructor(type, init = {}) {
+      super(type, init);
+      const data = init?.clipboardData ?? null;
+      if (data !== null && !payloads.has(data)) throw new win.TypeError("Expected synthetic DataTransfer");
+      Object.defineProperty(this, "clipboardData", { value: data, enumerable: true });
+    }
+  }
+  Object.defineProperties(win, {
+    DataTransfer: { value: DataTransfer, writable: true, configurable: true },
+    ClipboardEvent: { value: ClipboardEvent, writable: true, configurable: true }
+  });
+}
+
+module.exports = { installSyntheticClipboard, activate, clickNonEditableFormHost, selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, installNativeFormNavigation, installBlobURLs, MAX_UPLOAD };
