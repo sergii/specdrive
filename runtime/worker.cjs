@@ -259,12 +259,13 @@ function prepareWindow(win, bridge, state) {
   installConfirm(win);
   if (state.mediaProfile === "static-desktop") installStaticMedia(win);
   if (state.domProfile === "logical") installLogicalDOM(win, state);
-  if (["fullscreen-detection", "fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent"].includes(state.domProfile)) installFullscreenDetection(win);
-  if (["fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent"].includes(state.domProfile)) installDialogs(win);
+  if (["fullscreen-detection", "fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installFullscreenDetection(win);
+  if (["fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installDialogs(win);
   // Record smooth scroll requests only; never synthesize animation or scroll completion.
-  if (state.domProfile === "fullscreen-detection-dialogs-scroll-intent") installScrollIntent(win, state, { allowSmoothIntent: true });
+  if (["fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installScrollIntent(win, state, { allowSmoothIntent: true });
   if (bridge) {
     installBridge(win, state);
+    if (state.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") forms.installNativeFormNavigation(win, state, engine);
     if (engine === "jsdom" || engine === "jsdom31") installOriginScroll(win);
     if (state.websocketUrl && typeof win.WebSocket !== "function") throw new Error("UNSUPPORTED_WEBSOCKET_ENGINE");
     if (typeof win.WebSocket === "function") installWebSocket(win, state);
@@ -517,6 +518,23 @@ function scriptCommand(message) {
   return message.command === "evaluate_script" ? scriptValue(value) : true;
 }
 
+// Consume the queued navigation only after the triggering command and event
+// checkpoint succeed. A failed response is never retried.
+async function completeNativeNavigation() {
+  const state = pageState;
+  if (!state?.nativeNavigation) return;
+  const request = state.nativeNavigation;
+  state.nativeNavigation = null;
+  if (state.fetches || pending.size || confirmScope) throw new Error("UNSUPPORTED_NATIVE_FORM_CONCURRENT_WORK");
+  const headers = request.method === "POST" ? {"content-type":"application/x-www-form-urlencoded"} : {};
+  const reply = await rackRequest(request.url, request.method, headers, request.body);
+  if ([204, 205, 304].includes(reply.status) || !Object.entries(reply.headers).some(([key, value]) => key.toLowerCase() === "content-type" && /^text\/html(?:;|$)/i.test(value))) throw new Error("UNSUPPORTED_NATIVE_FORM_RESPONSE");
+  state.disposed = true;
+  await execute({ ...state.navigationMount, command: "mount", html: reply.body, url: reply.url, websocket_cookie: reply.websocket_cookie });
+  await turn();
+  checkJavaScript();
+}
+
 async function execute(message) {
   if (message.command === "memory_state") {
     // Metadata only. No forced GC, snapshots or application data.
@@ -584,6 +602,11 @@ async function execute(message) {
     mark("mount.close_previous");
     handles.clear(); identities = new WeakMap();
     pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, fetches: 0, activity: 0 };
+    if (pageState.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
+      if (!message.bridge || message.clock === "virtual" || message.bundle) throw new Error("UNSUPPORTED_NATIVE_FORM_MOUNT");
+      const { html, bundle, ...options } = message;
+      pageState.navigationMount = options;
+    }
     window = createWindow(prepared.html, message.url || "https://example.test/", message.bridge, prepared.compiled, pageState);
     mark("mount.create_window");
     if (moduleCode) {
@@ -756,14 +779,19 @@ async function main() {
       const recording = startRecording(message);
       try {
         checkJavaScript();
+        const navState = pageState;
+        if (navState?.navigationMount) navState.acceptNavigation = ["click", "send_keys", "execute_script", "evaluate_script"].includes(message.command) || (message.command === "node_action" && ["click", "send_keys"].includes(message.operation));
         const value = await execute(message);
         // One event-loop checkpoint, not a deterministic timer/network drain.
         const mutating = ["mount", "click", "fill", "send_keys", "observer_intersection", "observer_resize", "execute_script", "evaluate_script"].includes(message.command) || (message.command === "node_action" && ["click", "set", "select_option", "unselect_option", "send_keys", "attach_files"].includes(message.operation));
         if (message.settling === "tracked" && mutating) await settle(pageState);
         else await turn();
+        if (navState) navState.acceptNavigation = false;
         checkJavaScript();
+        await completeNativeNavigation();
         send({ id: message.id, ok: true, value, ...(bundleOutcome ? { bundle_cache: bundleOutcome } : {}), ...(importmapOutcome ? { importmap_cache: importmapOutcome } : {}), ...timing(), ...finishRecording(message, recording) });
       } catch (error) {
+        if (pageState) { pageState.acceptNavigation = false; pageState.nativeNavigation = null; }
         // Prefer a captured JavaScript exception over a generic action failure.
         if (javascriptErrors.length) {
           try { checkJavaScript(); } catch (captured) { error = captured; }
