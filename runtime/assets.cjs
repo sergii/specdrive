@@ -42,7 +42,7 @@ function rewriteDynamicImports(source, imports) {
     " default: return Promise.reject(new Error('UNSUPPORTED_DYNAMIC_IMPORT: ' + specifier)); } }\n" + source;
 }
 
-async function prepareAssets(html, url, request, warningPolicy = "strict", phases = null, Parser = null, VirtualConsole = null) {
+async function prepareAssets(html, url, request, warningPolicy = "strict", phases = null, Parser = null, VirtualConsole = null, stylesheetProfile = "off") {
   let phaseStart = performance.now();
   const mark = name => {
     if (phases) phases[name] = performance.now() - phaseStart;
@@ -80,6 +80,10 @@ async function prepareAssets(html, url, request, warningPolicy = "strict", phase
     return cache.get(target);
   }
   try {
+    if (stylesheetProfile === "desktop-linked") {
+      await require("./stylesheets.cjs").loadStylesheets(doc, url, request);
+      mark("assets.stylesheets");
+    } else if (stylesheetProfile !== "off") throw new Error("Unknown stylesheet profile");
     const maps = Array.from(doc.querySelectorAll('script[type="importmap"]'));
     if (maps.length > 1) throw new Error("UNSUPPORTED_MULTIPLE_IMPORTMAPS");
     const map = maps.length ? JSON.parse(maps[0].textContent) : {};

@@ -1,0 +1,12 @@
+/* Reduced fixture from Fizzy card-columns.css at pinned revision 071062c.
+   Preserve the nested selectors, cascade layer and responsive conditions. */
+@layer components {
+  .board-tools.card {
+    @media (max-width: 639px) {
+      .cards & { display: none; }
+    }
+    @media (min-width: 640px) {
+      #cards_container > & { display: none; }
+    }
+  }
+}
