@@ -118,4 +118,29 @@ function installLogicalDOM(win, state) {
   installScroll(win);
   installScrollIntent(win, state);
 }
-module.exports = { installLogicalDOM };
+// Experimental API-surface compatibility only: no real fullscreen, trusted
+// activation, top-layer behavior, or layout. Requests must not report success.
+function installFullscreenDetection(win) {
+  const element = win.Element.prototype;
+  const document = win.Document.prototype;
+  const available = [
+    typeof element.requestFullscreen === "function",
+    typeof document.exitFullscreen === "function",
+    "fullscreenElement" in document,
+    "fullscreenEnabled" in document
+  ];
+  if (available.every(Boolean)) return;
+  if (available.some(Boolean)) throw new Error("UNSUPPORTED_PARTIAL_FULLSCREEN_IMPLEMENTATION");
+  function unsupported() {
+    return win.Promise.reject(new win.DOMException("Browserless fullscreen is not supported", "NotSupportedError"));
+  }
+  Object.defineProperties(element, {
+    requestFullscreen: { configurable: true, writable: true, value: unsupported }
+  });
+  Object.defineProperties(document, {
+    exitFullscreen: { configurable: true, writable: true, value: unsupported },
+    fullscreenElement: { configurable: true, get() { return null; } },
+    fullscreenEnabled: { configurable: true, get() { return false; } }
+  });
+}
+module.exports = { installLogicalDOM, installFullscreenDetection };
