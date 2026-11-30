@@ -37,7 +37,7 @@ module Specdrive
         raise ArgumentError, "Observer profile requires Node/jsdom"
       end
       @dom_profile = settings[:dom_profile]
-      raise ArgumentError, "Unknown DOM profile" unless %w[off logical fullscreen-detection].include?(@dom_profile)
+      raise ArgumentError, "Unknown DOM profile" unless %w[off logical fullscreen-detection fullscreen-detection-dialogs].include?(@dom_profile)
       if @dom_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
         raise ArgumentError, "Logical DOM profile requires Node/jsdom"
       end
