@@ -1,6 +1,15 @@
 # Preserve the original assertion and exception; report only bounded metadata.
 require "json"
 
+# Capture only status and action, never credentials, cookies or request params.
+ActiveSupport::Notifications.subscribe("process_action.action_controller") do |*args|
+  event = ActiveSupport::Notifications::Event.new(*args)
+  data = event.payload
+  if data[:controller] == "SessionsController" && %w[new create].include?(data[:action])
+    puts "CAMPFIRE_AUTH_RESPONSE " + JSON.generate(action: data[:action], status: data[:status], exception_class: data[:exception]&.first)
+  end
+end
+
 module SpecdriveCampfireBrowserDiagnostics
   def sign_in(...)
     super
@@ -14,7 +23,8 @@ module SpecdriveCampfireBrowserDiagnostics
             path: location.pathname,
             importKeys: Array.from(document.querySelectorAll('script[type=importmap]')).flatMap(node => Object.keys(JSON.parse(node.textContent).imports || {})).sort(),
             designersLinks: Array.from(document.querySelectorAll('a.btn')).filter(node => node.textContent.trim() === 'Designers').length,
-            loginFormPresent: !!document.querySelector('#log_in'),
+            loginFormPresent: !!document.querySelector('[name="log_in"]'),
+            rejectionAlert: Array.from(document.querySelectorAll('[role="alert"]')).some(node => node.textContent.includes('Too many requests or unauthorized.')),
             readyState: document.readyState
           }
         JS
@@ -25,7 +35,11 @@ module SpecdriveCampfireBrowserDiagnostics
             total: entries.length,
             unresolved_active_storage: entries.count { |entry| entry.message.include?("@rails/activestorage") },
             module_resolution: entries.count { |entry| entry.message.match?(/resolve module specifier|Failed to resolve/i) },
-            syntax_error: entries.count { |entry| entry.message.include?("SyntaxError") }
+            syntax_error: entries.count { |entry| entry.message.include?("SyntaxError") },
+            error_classes: entries.flat_map { |entry| entry.message.scan(/\b(?:TypeError|ReferenceError|SyntaxError|SecurityError|NotSupportedError|NetworkError|RangeError|EvalError|URIError)\b/) }.uniq,
+            resource_statuses: entries.flat_map { |entry| entry.message.scan(/(?:status of |HTTP\s+)([45]\d\d)\b/).flatten }.uniq,
+            service_worker: entries.count { |entry| entry.message.match?(/service.?worker/i) },
+            missing_export: entries.count { |entry| entry.message.match?(/does not provide an export|not exported/i) }
           })
         rescue StandardError => error
           puts "CAMPFIRE_BROWSER_LOGS_UNAVAILABLE " + error.class.name
