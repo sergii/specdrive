@@ -266,7 +266,6 @@ function prepareWindow(win, bridge, state) {
   if (["fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installScrollIntent(win, state, { allowSmoothIntent: true });
   if (bridge) {
     installBridge(win, state);
-    if (state.formProfile === "face-proxy") state.disposeFormProfile = require("./element_internals.cjs").installFormInternalsPrototype(win);
     if (state.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
       forms.installNativeFormNavigation(win, state, engine);
       forms.installBlobURLs(win, state);
@@ -275,6 +274,7 @@ function prepareWindow(win, bridge, state) {
     if (state.websocketUrl && typeof win.WebSocket !== "function") throw new Error("UNSUPPORTED_WEBSOCKET_ENGINE");
     if (typeof win.WebSocket === "function") installWebSocket(win, state);
   }
+  if (state.formProfile === "face-proxy") state.disposeFormProfile = require("./element_internals.cjs").installFormInternalsPrototype(win);
   if (state.mode === "virtual") state.clock = new VirtualClock(win, state.epoch);
   if (state.observerProfile !== "off" && state.observerProfile) installObservers(win, state);
   // Observe before application scripts, including parser-time DOM changes.
