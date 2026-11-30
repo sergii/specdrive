@@ -31,7 +31,71 @@ function submitOnEnter(node) {
   if (blocking.length <= 1) form.requestSubmit();
 }
 
-function sendKeys(win, node, keys, implicitSubmit = false) {
+// A bounded editing-host subset. Real DOM selection and cancelable events,
+// not an editor-specific setter, trusted input, or physical key navigation.
+function explicitEditingHost(node) {
+  return node.matches('[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]') &&
+    !node.closest("[inert], [hidden]") && node.isConnected;
+}
+async function sendEditingKeys(win, node, keys) {
+  const special = new Set(["Enter", "Tab", "ArrowUp", "Escape"]);
+  if (keys.some(item => !(item.kind === "text" && typeof item.value === "string" && !/[\r\n\t]/.test(item.value)) &&
+      !(item.kind === "special" && special.has(item.value)) &&
+      !(item.kind === "chord" && item.value === "Enter" && item.control === true))) throw new Error("UNSUPPORTED_EDITOR_KEY");
+  node.focus();
+  if (win.document.activeElement !== node) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
+  const selection = win.getSelection();
+  const inside = range => node.contains(range.startContainer) && node.contains(range.endContainer) &&
+    ![range.startContainer, range.endContainer].some(n => (n.nodeType === 1 ? n : n.parentElement)?.closest('[contenteditable="false"]'));
+  if (!selection.rangeCount || !inside(selection.getRangeAt(0))) {
+    const range = win.document.createRange();
+    range.selectNodeContents(node); range.collapse(false);
+    selection.removeAllRanges(); selection.addRange(range);
+  }
+  const keyboard = (type, key, ctrlKey = false) => node.dispatchEvent(new win.KeyboardEvent(type, {
+    key, ctrlKey, bubbles: true, cancelable: type === "keydown", composed: true
+  }));
+  for (const item of keys) {
+    for (const key of item.kind === "text" ? Array.from(item.value) : [item.value]) {
+      if (!node.isConnected || win.document.activeElement !== node) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
+      const control = item.kind === "chord";
+      if (control) keyboard("keydown", "Control", true);
+      try {
+        if (keyboard("keydown", key, control) && !control) {
+          if (item.kind !== "text" && key !== "Enter") throw new Error("UNSUPPORTED_EDITOR_DEFAULT_KEY: " + key);
+          const inputType = item.kind === "text" ? "insertText" : "insertParagraph";
+          const data = item.kind === "text" ? key : null;
+          if (node.dispatchEvent(new win.InputEvent("beforeinput", { inputType, data, bubbles: true, cancelable: true, composed: true }))) {
+            if (item.kind !== "text") throw new Error("UNSUPPORTED_EDITOR_PARAGRAPH");
+            if (win.document.activeElement !== node || selection.rangeCount !== 1 || !inside(selection.getRangeAt(0))) throw new Error("UNSUPPORTED_EDITOR_SELECTION");
+            const range = selection.getRangeAt(0);
+            range.deleteContents();
+            if (range.startContainer.nodeType === win.Node.TEXT_NODE) {
+              const offset = range.startOffset;
+              const text = range.startContainer;
+              text.insertData(offset, data);
+              range.setStart(text, offset + data.length);
+            } else {
+              const text = win.document.createTextNode(data);
+              range.insertNode(text); range.setStart(text, data.length);
+            }
+            range.collapse(true);
+            selection.removeAllRanges(); selection.addRange(range);
+            node.dispatchEvent(new win.InputEvent("input", { inputType, data, bubbles: true, composed: true }));
+          }
+        }
+      } finally {
+        keyboard("keyup", key, control);
+        if (control) keyboard("keyup", "Control");
+      }
+      // Let application microtasks reconcile the editing DOM before the next key.
+      await Promise.resolve();
+    }
+  }
+  return true;
+}
+function sendKeys(win, node, keys, implicitSubmit = false, focusAware = false) {
+  if (focusAware && explicitEditingHost(node)) return sendEditingKeys(win, node, keys);
   const text = node.tagName === "TEXTAREA" || (node.tagName === "INPUT" && ["text", "search", "tel", "url", "password"].includes(node.type));
   if (!text) throw new Error("UNSUPPORTED_KEY_TARGET");
   if (node.matches(":disabled") || node.readOnly) throw new Error("Element is disabled or readonly");
@@ -73,9 +137,10 @@ function sendKeys(win, node, keys, implicitSubmit = false) {
   return true;
 }
 
-function sendPageKeys(win, keys) {
+function sendPageKeys(win, keys, focusAware = false) {
   const node = win.document.activeElement;
   if (!node) throw new Error("UNSUPPORTED_KEY_TARGET");
+  if (focusAware && explicitEditingHost(node)) return sendEditingKeys(win, node, keys);
   if (node.tagName === "TEXTAREA" || (node.tagName === "INPUT" && ["text","search","tel","url","password"].includes(node.type))) {
     return sendKeys(win, node, keys, true);
   }
