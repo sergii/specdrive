@@ -266,6 +266,7 @@ function prepareWindow(win, bridge, state) {
   if (["fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installScrollIntent(win, state, { allowSmoothIntent: true });
   if (bridge) {
     installBridge(win, state);
+    if (state.formProfile === "face-proxy") state.disposeFormProfile = require("./element_internals.cjs").installFormInternalsPrototype(win);
     if (state.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
       forms.installNativeFormNavigation(win, state, engine);
       forms.installBlobURLs(win, state);
@@ -554,6 +555,7 @@ async function execute(message) {
     if (pending.size || pageState?.fetches || confirmScope) throw new Error("UNSAFE_WORKER_RESET: outstanding work");
     if (window) {
       pageState.disposed = true;
+      pageState.disposeFormProfile?.();
       pageState.clearBlobURLs?.();
       pageState.closeSockets?.();
       pageState.observer?.disconnect();
@@ -599,6 +601,7 @@ async function execute(message) {
     }
     mark("mount.assets_total");
     if (window) {
+      pageState?.disposeFormProfile?.();
       pageState?.clearBlobURLs?.();
       if (pageState?.clearBlobURLs) pageState.disposed = true;
       pageState?.closeSockets?.();
@@ -608,7 +611,7 @@ async function execute(message) {
     }
     mark("mount.close_previous");
     handles.clear(); identities = new WeakMap();
-    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, fetches: 0, activity: 0 };
+    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, fetches: 0, activity: 0 };
     if (pageState.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
       if (!message.bridge || message.clock === "virtual" || message.bundle) throw new Error("UNSUPPORTED_NATIVE_FORM_MOUNT");
       const { html, bundle, ...options } = message;
@@ -809,6 +812,6 @@ async function main() {
   });
   await new Promise(resolve => lines.on("close", resolve));
   await queue;
-  if (window) { pageState?.clearBlobURLs?.(); pageState?.closeSockets?.(); pageState?.observer?.disconnect(); pageState?.clock?.timers.clear(); await closeWindow(window); }
+  if (window) { pageState?.disposeFormProfile?.(); pageState?.clearBlobURLs?.(); pageState?.closeSockets?.(); pageState?.observer?.disconnect(); pageState?.clock?.timers.clear(); await closeWindow(window); }
 }
 main().catch(error => { process.stderr.write(error.stack + "\n"); process.exitCode = 1; });
