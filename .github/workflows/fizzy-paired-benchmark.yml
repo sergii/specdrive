@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   discover:
-    if: github.head_ref == 'experiment/web-platform-capabilities'
+    if: github.head_ref == 'experiment/web-platform-capabilities' || github.head_ref == 'experiment/current-main-fizzy-compatibility'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
