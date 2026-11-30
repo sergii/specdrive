@@ -75,6 +75,29 @@ class LogicalDOMTest < Minitest::Test
     end
   end
 
+  def test_fullscreen_detection_is_explicit_and_rejects_actual_fullscreen
+    skip "Fullscreen detection requires Node/jsdom" if ENV["DOMSTRIDE_RUNTIME"] == "bun" || ENV["DOMSTRIDE_ENGINE"] == "happy-dom"
+    Domstride::Session.open(dom_profile: "off") do |page|
+      page.mount_html("<p>Default</p>")
+      assert_equal "undefined", page.evaluate_script("typeof document.body.requestFullscreen")
+    end
+    Domstride::Session.open(dom_profile: "fullscreen-detection") do |page|
+      page.mount_html(<<~HTML)
+        <p id="result">pending</p>
+        <script>
+          // A controller can detect the API even on pages without its optional button.
+          if (!document.body.requestFullscreen) throw new Error("Missing fullscreen API");
+          Promise.allSettled([document.body.requestFullscreen(), document.exitFullscreen()]).then(results => {
+            document.getElementById("result").textContent = results.map(r => r.reason.name).join(",");
+          });
+        </script>
+      HTML
+      assert_equal ["function", "function", false, nil], page.evaluate_script("[typeof document.body.requestFullscreen, typeof document.exitFullscreen, document.fullscreenEnabled, document.fullscreenElement]")
+      assert page.wait_for_text("#result", "NotSupportedError,NotSupportedError")
+      assert_nil page.evaluate_script("document.fullscreenElement")
+    end
+  end
+
   def test_invalid_profile
     assert_raises(ArgumentError) { Domstride::Session.new(dom_profile: "unknown") }
   end
