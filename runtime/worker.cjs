@@ -262,6 +262,7 @@ function prepareWindow(win, bridge, state) {
   if (state.mediaProfile === "static-desktop") installStaticMedia(win);
   if (["logical", "logical-element-scroll", "logical-element-scroll-smooth-intent"].includes(state.domProfile)) installLogicalDOM(win, state);
   if (state.rangeGeometry === "empty-layout") installEmptyRangeGeometry(win);
+  if (state.clipboardProfile === "synthetic-text") forms.installSyntheticClipboard(win);
   if (["fullscreen-detection", "fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installFullscreenDetection(win);
   if (["fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installDialogs(win);
   // Record smooth scroll requests only; never synthesize animation or scroll completion.
@@ -613,7 +614,7 @@ async function execute(message) {
     }
     mark("mount.close_previous");
     handles.clear(); identities = new WeakMap();
-    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, rangeGeometry: message.range_geometry, fetches: 0, activity: 0 };
+    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, rangeGeometry: message.range_geometry, clipboardProfile: message.clipboard_profile, fetches: 0, activity: 0 };
     if (pageState.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
       if (!message.bridge || message.clock === "virtual" || message.bundle) throw new Error("UNSUPPORTED_NATIVE_FORM_MOUNT");
       const { html, bundle, ...options } = message;
