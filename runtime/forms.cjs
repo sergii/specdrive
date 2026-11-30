@@ -266,4 +266,52 @@ function installBlobURLs(win, state) {
   state.clearBlobURLs = () => { blobs.clear(); size = 0; };
 }
 
-module.exports = { selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, installNativeFormNavigation, installBlobURLs, MAX_UPLOAD };
+// Logical user activation only. Do not patch HTMLElement.click or fabricate
+// pointer coordinates, hit testing, or trusted browser events.
+function focusForActivation(node) {
+  if (!node.isConnected || node.matches(":disabled") || node.closest("[inert]")) return false;
+  const target = node.closest("button, input, textarea, select, a[href], [tabindex], [contenteditable=true], [contenteditable=''], [contenteditable=plaintext-only]");
+  if (target && !target.matches(":disabled, input[type=hidden]") && typeof target.focus === "function") {
+    if (target.closest("[hidden]")) return false;
+    target.focus();
+  }
+  return true;
+}
+function activate(node, focusAware = false) {
+  if (!focusAware || focusForActivation(node)) node.click();
+  return true;
+}
+
+// Capybara Selenium 3.40 clicks non-editable hosts before its contenteditable
+// check, and types only when the target itself is editable. Keep this narrow
+// compatibility path distinct from text editing or invoking a custom setter.
+function clickNonEditableFormHost(win, node, value, focusAware = false) {
+  if (typeof value !== "string" || !node.isConnected) return false;
+  const ctor = win.customElements.get(node.localName);
+  if (!ctor || !(node instanceof ctor) || ctor.formAssociated !== true) return false;
+  if (node.matches(":disabled") || node.hasAttribute("disabled") || node.hasAttribute("readonly")) return false;
+  let descriptor;
+  for (let proto = ctor.prototype; proto && proto !== win.HTMLElement.prototype; proto = Object.getPrototypeOf(proto)) {
+    descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+    if (descriptor) break;
+  }
+  if (!descriptor || typeof descriptor.get !== "function" || typeof descriptor.set !== "function") return false;
+  // Inherited editable hosts and designMode need real editing semantics.
+  if (String(win.document.designMode).toLowerCase() === "on" || node.isContentEditable === true) return false;
+  for (let current = node; current; current = current.parentElement) {
+    const attr = current.getAttribute("contenteditable")?.toLowerCase();
+    if (attr === "false") break;
+    if (["", "true", "plaintext-only"].includes(attr)) return false;
+  }
+  const editable = Array.from(node.querySelectorAll('[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]'));
+  if (!editable.length) return false;
+  if (focusAware) {
+    // Only a unique explicit editable root is supported. No guessing a hit target.
+    if (editable.length !== 1 || editable[0].closest("[inert], [hidden]") || !focusForActivation(editable[0])) return false;
+    if (win.document.activeElement !== editable[0]) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
+  }
+  node.click();
+  return true;
+}
+
+module.exports = { activate, clickNonEditableFormHost, selectOption, sendKeys, sendPageKeys, attachFiles, installFormData, nodeFormData, installNativeFormNavigation, installBlobURLs, MAX_UPLOAD };
