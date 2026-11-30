@@ -39,6 +39,7 @@ jobs:
       PARALLEL_WORKERS: '1'
       CI_PROGRESS_BAR: '0'
       DOMSTRIDE_PERFORMANCE_PROFILE: compatible
+      CAMPFIRE_PIN_ACTIVESTORAGE: ${{ matrix.app == 'campfire' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
         with:
