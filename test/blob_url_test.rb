@@ -26,7 +26,7 @@ class BlobURLTest < Minitest::Test
           const bytes = Array.from(new Uint8Array(await response.arrayBuffer()));
           URL.revokeObjectURL(firstURL);
           URL.revokeObjectURL(firstURL);
-          const rejected = await fetch(firstURL).then(() => false, error => error instanceof Error);
+          const rejected = await fetch(firstURL).then(() => false, error => error.name === "TypeError");
           const second = await fetch(secondURL);
           document.querySelector("#result").textContent = JSON.stringify([bytes, response.headers.get("content-type"), rejected, second.ok]);
         })();
