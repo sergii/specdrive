@@ -34,7 +34,7 @@ def run(output, label, command, env: {})
   content = File.read(log)
   summary = content.scan(/(\d+) runs, (\d+) assertions, (\d+) failures, (\d+) errors, (\d+) skips/).last
   puts "#{label}: #{status.exitstatus}"
-  puts content.lines.grep(/^CAMPFIRE_BROWSER_/).join if label == "selenium"
+  puts content.lines.filter_map { |line| line[/CAMPFIRE_(?:BROWSER|AUTH)_[A-Z_]+ .*/] }.join("\n") if label == "selenium"
   puts content.lines.last(70).join
   {exit_code: status.exitstatus || 128 + status.termsig.to_i, elapsed_seconds: Process.clock_gettime(Process::CLOCK_MONOTONIC)-started,
    summary: summary && %w[runs assertions failures errors skips].zip(summary.map(&:to_i)).to_h}
@@ -101,6 +101,10 @@ begin
     end
     File.binwrite(helper,patched)
     candidate_env = {"DOMSTRIDE_ASSETS"=>"bundle","DOMSTRIDE_PERFORMANCE_PROFILE"=>"compatible"}
+    if app == "campfire" && repair_pin
+      candidate_env["DOMSTRIDE_ASSET_WARNINGS"] = "direct-eval"
+      result[:candidate] = "SpecDrive compatible; asset bundle; explicit direct-eval warning allowance; patched upstream pin"
+    end
     if app == "writebook"
       candidate_env["SPECDRIVE_DOM_PROFILE"] = "fullscreen-detection-dialogs-scroll-intent-native-form"
       candidate_env["SPECDRIVE_FORM_PROFILE"] = "face-proxy"
