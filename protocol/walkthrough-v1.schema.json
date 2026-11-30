@@ -213,6 +213,8 @@
             "fill",
             "click",
             "navigate",
+            "select",
+            "submit",
             "other"
           ]
         },
