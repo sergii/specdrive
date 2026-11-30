@@ -5,6 +5,8 @@ on:
       - 'adapters/protocol/write_walkthrough.cjs'
       - 'examples/walkthrough/nextjs/**'
       - 'examples/walkthrough/check_nextjs.cjs'
+      - 'examples/walkthrough/check_privacy_pipeline.cjs'
+      - 'examples/walkthrough/prepare_dom.cjs'
       - 'viewer/walkthrough/**'
       - 'protocol/*walkthrough*'
       - '.github/workflows/walkthrough-nextjs-reference.yml'
@@ -46,8 +48,10 @@ jobs:
           path: ${{ runner.temp }}/nextjs-walkthrough/
           if-no-files-found: error
           retention-days: 14
-      - name: Export reviewed synthetic reference documentation
-        run: node viewer/walkthrough/publish.cjs --reviewed-synthetic "$RUNNER_TEMP/nextjs-walkthrough/bundle" "$RUNNER_TEMP/nextjs-docs"
+      - name: Install optional DOM preparation dependency
+        run: npm install --prefix "$RUNNER_TEMP/privacy-parser" --ignore-scripts --no-save --no-audit --no-fund parse5@7.3.0
+      - name: Verify complete synthetic privacy pipeline
+        run: NODE_PATH="$GITHUB_WORKSPACE/examples/walkthrough/nextjs/node_modules:$RUNNER_TEMP/privacy-parser/node_modules" node examples/walkthrough/check_privacy_pipeline.cjs "$RUNNER_TEMP/nextjs-walkthrough/bundle" "$RUNNER_TEMP/nextjs-privacy-work" "$RUNNER_TEMP/nextjs-docs"
       - uses: actions/upload-artifact@v6
         with:
           name: nextjs-reference-documentation
