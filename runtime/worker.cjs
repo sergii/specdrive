@@ -137,9 +137,9 @@ function nodeAction(message) {
       if (pageState?.formProfile === "face-proxy" && forms.clickNonEditableFormHost(window, node, message.value, pageState?.interactionProfile === "focus-aware")) return true;
       if (!["INPUT", "TEXTAREA"].includes(node.tagName) || ["checkbox", "radio", "file", "button", "submit"].includes(node.type)) throw new Error("UNSUPPORTED_SET");
       if (node.disabled || node.readOnly) throw new Error("Element is disabled or readonly");
-      if (["logical", "logical-element-scroll"].includes(pageState?.domProfile)) node.focus();
+      if (["logical", "logical-element-scroll", "logical-element-scroll-smooth-intent"].includes(pageState?.domProfile)) node.focus();
       node.value = String(message.value);
-      if (["logical", "logical-element-scroll"].includes(pageState?.domProfile) && typeof node.selectionStart === "number") node.setSelectionRange(node.value.length, node.value.length);
+      if (["logical", "logical-element-scroll", "logical-element-scroll-smooth-intent"].includes(pageState?.domProfile) && typeof node.selectionStart === "number") node.setSelectionRange(node.value.length, node.value.length);
       node.dispatchEvent(new window.Event("input", { bubbles: true }));
       node.dispatchEvent(new window.Event("change", { bubbles: true }));
       return true;
@@ -260,7 +260,7 @@ function prepareWindow(win, bridge, state) {
   installErrorCapture(win);
   installConfirm(win);
   if (state.mediaProfile === "static-desktop") installStaticMedia(win);
-  if (["logical", "logical-element-scroll"].includes(state.domProfile)) installLogicalDOM(win, state);
+  if (["logical", "logical-element-scroll", "logical-element-scroll-smooth-intent"].includes(state.domProfile)) installLogicalDOM(win, state);
   if (state.rangeGeometry === "empty-layout") installEmptyRangeGeometry(win);
   if (["fullscreen-detection", "fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installFullscreenDetection(win);
   if (["fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installDialogs(win);
@@ -272,7 +272,7 @@ function prepareWindow(win, bridge, state) {
       forms.installNativeFormNavigation(win, state, engine);
       forms.installBlobURLs(win, state);
     }
-    if ((engine === "jsdom" || engine === "jsdom31") && state.domProfile !== "logical-element-scroll") installOriginScroll(win);
+    if ((engine === "jsdom" || engine === "jsdom31") && !["logical-element-scroll", "logical-element-scroll-smooth-intent"].includes(state.domProfile)) installOriginScroll(win);
     if (state.websocketUrl && typeof win.WebSocket !== "function") throw new Error("UNSUPPORTED_WEBSOCKET_ENGINE");
     if (typeof win.WebSocket === "function") installWebSocket(win, state);
   }
