@@ -113,7 +113,19 @@ module Specdrive
       @settling, @clock, @clock_epoch_ms = settling, clock, Integer(clock_epoch_ms)
       @bundle_cache = bundle_cache
       @bundle_digest = nil
-      @input, @output, @wait = Open3.popen2(runtime, Runtime.worker_path, engine)
+      @xhr_profile = settings[:xhr_profile]
+      raise ArgumentError, "Unknown XHR profile" unless %w[off rack-sync-text].include?(@xhr_profile)
+      if @xhr_profile == "rack-sync-text"
+        raise ArgumentError, "Sync XHR requires Node/jsdom, a real clock and Rack" unless runtime == "node" && %w[jsdom jsdom31].include?(engine) && clock == "real" && app
+        reader, @sync_reply = IO.pipe
+        begin
+          @input, @output, @wait = Open3.popen2(runtime, Runtime.worker_path, engine, 3 => reader)
+        ensure
+          reader.close
+        end
+      else
+        @input, @output, @wait = Open3.popen2(runtime, Runtime.worker_path, engine)
+      end
       @mutex = Mutex.new
       @sequence = 0
       @app = app
@@ -147,7 +159,7 @@ module Specdrive
 
     def mount_html(html, url: "https://example.test/", bridge: false)
       # Only explicitly marked final classic scripts are eligible.
-      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, stylesheet_profile: @stylesheet_profile, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, form_profile: @form_profile, interaction_profile: @interaction_profile, range_geometry: @range_geometry, clipboard_profile: @clipboard_profile, storage_profile: @storage_profile, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
+      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, stylesheet_profile: @stylesheet_profile, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, form_profile: @form_profile, interaction_profile: @interaction_profile, range_geometry: @range_geometry, clipboard_profile: @clipboard_profile, storage_profile: @storage_profile, xhr_profile: @xhr_profile, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
       match = @bundle_cache != "off" && /<script data-domstride-cache="bundle">([^<]*(?:<(?!\/script\b)[^<]*)*)<\/script>\s*<\/body>\s*<\/html>\s*\z/i.match(html)
       return call("mount", html: html, url: url, bridge: bridge, **clock_options) unless match
 
@@ -309,6 +321,7 @@ module Specdrive
 
     def close
       @mutex.synchronize do
+        @sync_reply&.close unless @sync_reply&.closed?
         @input.close unless @input.closed?
         @output.close unless @output.closed?
         @wait.join(2) || (Process.kill("KILL", @wait.pid) rescue nil)
@@ -459,9 +472,21 @@ module Specdrive
             break reply unless reply["kind"] == "request"
             begin
               result = request_app(reply)
-              write_message(kind: "response", request_id: reply["request_id"], ok: true, **result)
+              response_message = {kind: "response", request_id: reply["request_id"], ok: true, **result}
             rescue StandardError => e
-              write_message(kind: "response", request_id: reply["request_id"], ok: false, error: e.message)
+              response_message = {kind: "response", request_id: reply["request_id"], ok: false, error: e.message}
+            end
+            if reply["sync"] == true
+              raise Error, "Sync XHR channel disabled" unless @sync_reply
+              payload = JSON.generate(response_message)
+              if payload.bytesize > 16 * 1024 * 1024
+                payload = JSON.generate(kind: "response", request_id: reply["request_id"], ok: false, error: "Sync response limit exceeded")
+              end
+              @sync_reply.write([payload.bytesize].pack("N"))
+              @sync_reply.write(payload)
+              @sync_reply.flush
+            else
+              write_message(response_message)
             end
           end
         end

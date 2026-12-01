@@ -182,6 +182,110 @@ function rackRequest(url, method, headers = {}, body = null, redirect = "follow"
     send({ kind: "request", request_id: id, url, method, headers, body, redirect, body_encoding: bodyEncoding });
   });
 }
+// Synchronous Rack request uses a dedicated reply descriptor, never stdin's
+// readline buffer. The Ruby command loop executes the actual authenticated request.
+function syncRackRequest(url, method, headers, body, bodyEncoding) {
+  if (pending.size) throw new Error("UNSUPPORTED_SYNC_XHR_CONCURRENT_REQUEST");
+  const fs = require("node:fs");
+  const id = ++requestId;
+  const request = {kind:"request", request_id:id, sync:true, url, method, headers, body, redirect:"follow", body_encoding:bodyEncoding};
+  const bytes = Buffer.from(JSON.stringify(request) + "\n");
+  let written = 0;
+  while (written < bytes.length) written += fs.writeSync(1, bytes, written, bytes.length - written);
+  const read = size => {
+    const data = Buffer.alloc(size);
+    let offset = 0;
+    while (offset < size) {
+      const count = fs.readSync(3, data, offset, size - offset, null);
+      if (!count) throw new Error("Sync Rack channel closed");
+      offset += count;
+    }
+    return data;
+  };
+  const size = read(4).readUInt32BE(0);
+  if (size > 16 * 1024 * 1024) throw new Error("Sync response limit exceeded");
+  const reply = JSON.parse(read(size).toString("utf8"));
+  if (reply.request_id !== id || reply.kind !== "response" || !reply.ok) throw new Error("Sync Rack request failed");
+  return reply;
+}
+function installSyncXHR(win, state) {
+  const Native = win.XMLHttpRequest;
+  const records = new WeakMap();
+  const fail = message => { throw new win.DOMException(message, "NotSupportedError"); };
+  class RackXHR extends Native {
+    open(method, url, async = true, user, password) {
+      if (async !== false) { records.delete(this); return super.open(method, url, async, user, password); }
+      const target = new URL(url, win.location.href);
+      method = String(method).toUpperCase();
+      if (target.origin !== "http://example.test" || target.username || target.password ||
+          user != null || password != null || !["GET","HEAD","POST","PUT","PATCH","DELETE"].includes(method)) fail("UNSUPPORTED_SYNC_XHR_TARGET");
+      records.set(this, {url:target.href, method, headers:new Headers(), readyState:1, response:null});
+      this.dispatchEvent(new win.Event("readystatechange"));
+    }
+    get readyState() { return records.get(this)?.readyState ?? super.readyState; }
+    get status() { const r = records.get(this); return r ? r.response?.status ?? 0 : super.status; }
+    get responseText() { const r = records.get(this); return r ? r.response?.body ?? "" : super.responseText; }
+    get response() { return records.has(this) ? this.responseText : super.response; }
+    get responseURL() { const r = records.get(this); return r ? r.response?.url ?? "" : super.responseURL; }
+    setRequestHeader(name,value) {
+      const r = records.get(this);
+      if (!r) return super.setRequestHeader(name,value);
+      if (r.readyState !== 1) throw new win.DOMException("Not opened", "InvalidStateError");
+      if (/^(?:cookie2?|host|content-length|origin|referer|connection|proxy-.*|sec-.*)$/i.test(name)) return;
+      r.headers.append(name,value);
+    }
+    getResponseHeader(name) {
+      const r = records.get(this);
+      return r ? new Headers(r.response?.headers || {}).get(name) : super.getResponseHeader(name);
+    }
+    getAllResponseHeaders() {
+      const r = records.get(this);
+      return r ? Array.from(new Headers(r.response?.headers || {}), ([k,v]) => k + ": " + v + "\r\n").join("") : super.getAllResponseHeaders();
+    }
+    send(value = null) {
+      const r = records.get(this);
+      if (!r) return super.send(value);
+      if (r.readyState !== 1 || state.disposed) throw new win.DOMException("Not opened", "InvalidStateError");
+      if (this.timeout || this.responseType || this.withCredentials) fail("UNSUPPORTED_SYNC_XHR_OPTIONS");
+      let body = null, encoding = null;
+      if (!["GET","HEAD"].includes(r.method) && value != null) {
+        if (value instanceof win.FormData) {
+          const boundary = "specdrive-" + require("node:crypto").randomBytes(24).toString("hex");
+          const chunks = [];
+          for (const [name, field] of value.entries()) {
+            if (typeof field !== "string") fail("UNSUPPORTED_SYNC_XHR_FILE");
+            const escaped = String(name).replace(/\r/g,"%0D").replace(/\n/g,"%0A").replace(/"/g,"%22");
+            chunks.push("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + escaped + "\"\r\n\r\n" + field.replace(/\r\n|\r|\n/g,"\r\n") + "\r\n");
+          }
+          chunks.push("--" + boundary + "--\r\n");
+          const raw = Buffer.from(chunks.join(""));
+          if (raw.length > forms.MAX_UPLOAD) fail("SYNC_XHR_BODY_LIMIT");
+          body = raw.toString("base64"); encoding = "base64";
+          if (r.headers.has("content-type")) fail("UNSUPPORTED_SYNC_XHR_CUSTOM_MULTIPART");
+          r.headers.set("content-type","multipart/form-data; boundary=" + boundary);
+        } else if (value instanceof win.URLSearchParams) {
+          body = value.toString();
+          if (!r.headers.has("content-type")) r.headers.set("content-type","application/x-www-form-urlencoded;charset=UTF-8");
+        } else if (typeof value === "string" && /^application\/json(?:;|$)/i.test(r.headers.get("content-type") || "")) body = value;
+        else fail("UNSUPPORTED_SYNC_XHR_BODY");
+        if (Buffer.byteLength(body) > 12 * 1024 * 1024) fail("SYNC_XHR_BODY_LIMIT");
+      }
+      try {
+        r.response = syncRackRequest(r.url,r.method,Object.fromEntries(r.headers),body,encoding);
+        if (typeof r.response.websocket_cookie === "string") state.websocketCookie = r.response.websocket_cookie;
+      } catch {
+        r.readyState = 4;
+        throw new win.DOMException("Network error", "NetworkError");
+      }
+      r.readyState = 4;
+      this.dispatchEvent(new win.Event("readystatechange"));
+      this.dispatchEvent(new win.ProgressEvent("load"));
+      this.dispatchEvent(new win.ProgressEvent("loadend"));
+    }
+    abort() { if (records.has(this)) fail("UNSUPPORTED_SYNC_XHR_ABORT"); return super.abort(); }
+  }
+  win.XMLHttpRequest = RackXHR;
+}
 // DOM event listeners need the document's own AbortSignal. Adapt only at
 // the Node Request boundary, keeping the DOM constructors untouched.
 function bridgeAbortSignal(win, signal) {
@@ -195,6 +299,7 @@ function bridgeAbortSignal(win, signal) {
 }
 function installBridge(win, state) {
   forms.installFormData(win);
+  if (state.xhrProfile === "rack-sync-text") installSyncXHR(win, state);
   win.Headers = globalThis.Headers;
   win.Request = globalThis.Request;
   win.Response = globalThis.Response;
@@ -644,7 +749,7 @@ async function execute(message) {
     }
     mark("mount.close_previous");
     handles.clear(); identities = new WeakMap();
-    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, rangeGeometry: message.range_geometry, clipboardProfile: message.clipboard_profile, storageProfile: message.storage_profile, fetches: 0, activity: 0 };
+    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, rangeGeometry: message.range_geometry, clipboardProfile: message.clipboard_profile, storageProfile: message.storage_profile, xhrProfile: message.xhr_profile, fetches: 0, activity: 0 };
     if (pageState.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
       if (!message.bridge || message.clock === "virtual" || message.bundle) throw new Error("UNSUPPORTED_NATIVE_FORM_MOUNT");
       const { html, bundle, ...options } = message;
