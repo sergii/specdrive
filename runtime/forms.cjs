@@ -52,9 +52,17 @@ async function sendEditingKeys(win, node, keys) {
     range.selectNodeContents(node); range.collapse(false);
     selection.removeAllRanges(); selection.addRange(range);
   }
-  const keyboard = (type, key, ctrlKey = false) => node.dispatchEvent(new win.KeyboardEvent(type, {
-    key, ctrlKey, bubbles: true, cancelable: type === "keydown", composed: true
-  }));
+  // Legacy keyCode/which still appear in browser editor keyboard handlers.
+  // Only derive codes for the explicit named keys and unambiguous ASCII letters/digits.
+  const keyCodes = { Enter: 13, Tab: 9, ArrowUp: 38, Escape: 27, Control: 17, " ": 32 };
+  const keyboard = (type, key, ctrlKey = false) => {
+    const keyCode = keyCodes[key] ?? (/^[a-z0-9]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0);
+    return node.dispatchEvent(new win.KeyboardEvent(type, {
+      key, keyCode, which: keyCode, ctrlKey, bubbles: true, cancelable: type === "keydown", composed: true
+    }));
+  };
+  // Let the engine's queued selectionchange event reach the editor.
+  await new Promise(resolve => win.setTimeout(resolve, 0));
   for (const item of keys) {
     for (const key of item.kind === "text" ? Array.from(item.value) : [item.value]) {
       if (!node.isConnected || win.document.activeElement !== node) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
@@ -88,8 +96,8 @@ async function sendEditingKeys(win, node, keys) {
         keyboard("keyup", key, control);
         if (control) keyboard("keyup", "Control");
       }
-      // Let application microtasks reconcile the editing DOM before the next key.
-      await Promise.resolve();
+      // Drain a normal event-loop turn, including queued selectionchange, rather than dispatching a fabricated event.
+      await new Promise(resolve => win.setTimeout(resolve, 0));
     }
   }
   return true;

@@ -63,7 +63,7 @@ class FormsTest < Minitest::Test
         const editor = document.getElementById("editor"), events = document.getElementById("events");
         editor.addEventListener("keydown", e => {
           if (["Enter","Tab","ArrowUp"].includes(e.key)) {
-            events.textContent += e.key + ":" + e.ctrlKey + ";";
+            events.textContent += e.key + ":" + e.ctrlKey + ":" + e.keyCode + ":" + e.which + ";";
             e.preventDefault();
           }
         });
@@ -75,7 +75,7 @@ class FormsTest < Minitest::Test
     editor = page.find(:css, "#editor")
     editor.send_keys("abx", :up, :tab, [:control, :enter])
     assert_equal "ab", editor.text
-    assert_equal "ArrowUp:false;Tab:false;Enter:true;", page.find(:css, "#events").text
+    assert_equal "ArrowUp:false:38:38;Tab:false:9:9;Enter:true:13:13;", page.find(:css, "#events").text
     assert_equal "editor", page.evaluate_script("document.activeElement.id")
     assert_raises(Capybara::NotSupportedByDriverError) { editor.send_keys([:control, "a"]) }
     assert_raises(Capybara::NotSupportedByDriverError) { editor.send_keys(:backspace) }

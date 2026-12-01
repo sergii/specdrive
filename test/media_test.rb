@@ -35,6 +35,21 @@ class MediaTest < Minitest::Test
     end
   end
 
+  def test_explicit_non_touch_desktop_capability_before_scripts
+    skip "Static media profile requires Node/jsdom" if ENV["DOMSTRIDE_RUNTIME"] == "bun" || ENV["DOMSTRIDE_ENGINE"] == "happy-dom"
+    Specdrive::Session.open(media_profile: "static-desktop-non-touch") do |page|
+      page.mount_html(<<~HTML)
+        <output id="result"></output><script>
+          document.getElementById("result").textContent = [
+            "ontouchstart" in window, navigator.maxTouchPoints > 0,
+            matchMedia("(display-mode: browser)").matches
+          ].join(",");
+        </script>
+      HTML
+      assert_equal "false,false,true", page.text("#result")
+    end
+  end
+
   def test_invalid_profile
     assert_raises(ArgumentError) { Domstride::Session.new(media_profile: "invalid") }
   end

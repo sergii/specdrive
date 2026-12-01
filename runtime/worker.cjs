@@ -259,7 +259,7 @@ function installConfirm(win) {
 function prepareWindow(win, bridge, state) {
   installErrorCapture(win);
   installConfirm(win);
-  if (state.mediaProfile === "static-desktop") installStaticMedia(win);
+  if (["static-desktop", "static-desktop-non-touch"].includes(state.mediaProfile)) installStaticMedia(win, { nonTouch: state.mediaProfile === "static-desktop-non-touch" });
   if (["logical", "logical-element-scroll", "logical-element-scroll-smooth-intent"].includes(state.domProfile)) installLogicalDOM(win, state);
   if (state.rangeGeometry === "empty-layout") installEmptyRangeGeometry(win);
   if (state.clipboardProfile === "synthetic-text") forms.installSyntheticClipboard(win);

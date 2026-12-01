@@ -67,7 +67,7 @@ module Specdrive
         raise ArgumentError, "Logical DOM profile requires Node/jsdom"
       end
       @media_profile = settings[:media_profile]
-      raise ArgumentError, "Unknown media profile" unless %w[off static-desktop].include?(@media_profile)
+      raise ArgumentError, "Unknown media profile" unless %w[off static-desktop static-desktop-non-touch].include?(@media_profile)
       if @media_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
         raise ArgumentError, "Static media profile requires Node/jsdom"
       end
