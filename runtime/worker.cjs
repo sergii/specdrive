@@ -728,7 +728,9 @@ async function renderSnapshot(full) {
   const executablePath = process.env.SPECDRIVE_SCREENSHOT_CHROME;
   if (!executablePath || !require("node:path").isAbsolute(executablePath)) throw new Error("UNSUPPORTED_SCREENSHOT_CHROME");
   const { chromium } = require("playwright");
-  const doc = window.document.cloneNode(true);
+  // Parse serialized markup into an inert document. Cloning live custom
+  // elements can invoke their constructors and contaminate the tested page.
+  const doc = new window.DOMParser().parseFromString(window.document.documentElement.outerHTML, "text/html");
   for (const el of doc.querySelectorAll("script,iframe,frame,object,embed,base,meta[http-equiv],link:not([rel=stylesheet])")) el.remove();
   for (const el of doc.querySelectorAll("*")) {
     for (const attr of Array.from(el.attributes)) if (/^on/i.test(attr.name)) el.removeAttribute(attr.name);

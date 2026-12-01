@@ -130,6 +130,8 @@ begin
       candidate_env["SPECDRIVE_XHR_PROFILE"] = "rack-sync-text"
       # Exercise the same Rack transport independently of the upstream suite.
       result[:phases][:sync_xhr_regression] = run(output, "sync-xhr-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/sync_xhr_test.rb", __dir__)])
+      result[:phases][:forms_regression] = run(output, "forms-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/forms_test.rb", __dir__), "--name", "test_focus_aware_element_enter_submits_form_and_honors_cancel"])
+      result[:phases][:snapshot_regression] = run(output, "snapshot-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/snapshot_screenshot_test.rb", __dir__)], env: {"SPECDRIVE_SCREENSHOT_CHROME"=>"/usr/bin/google-chrome"})
       save.call
       candidate_env["SPECDRIVE_DOCUMENT_PRELOAD_PROFILE"] = "push-fixture-cdp"
       candidate_env["SPECDRIVE_SCREENSHOT_PROFILE"] = "snapshot-chromium"

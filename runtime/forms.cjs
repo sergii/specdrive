@@ -122,7 +122,7 @@ function sendKeys(win, node, keys, implicitSubmit = false, focusAware = false) {
         let start = node.selectionStart ?? node.value.length, end = node.selectionEnd ?? start;
         let insert = item.kind === "text" ? key : null;
         if (key === "Enter" && item.kind === "special" && node.tagName === "TEXTAREA") insert = "\n";
-        else if (key === "Enter" && item.kind === "special" && implicitSubmit) submitOnEnter(node);
+        else if (key === "Enter" && item.kind === "special" && (implicitSubmit || focusAware)) submitOnEnter(node);
         if (item.kind === "special" && key === "Backspace") {
           if (start === end) start = Math.max(0, start - (Array.from(node.value.slice(0, start)).pop()?.length || 0));
           insert = "";

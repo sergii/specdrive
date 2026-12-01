@@ -54,6 +54,33 @@ class FormsTest < Minitest::Test
     end
   end
 
+  def test_focus_aware_element_enter_submits_form_and_honors_cancel
+    skip "Focus-aware profile requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
+    Capybara.register_driver(:specdrive_enter_test) { |app| Specdrive::CapybaraAdapter::Driver.new(app, interaction_profile: "focus-aware") }
+    html = <<~HTML
+      <form id="form"><input id="password" type="password"><button id="submit">Save</button></form>
+      <output id="result"></output><script>
+        const field = document.getElementById("password");
+        document.getElementById("form").addEventListener("submit", event => {
+          event.preventDefault();
+          document.getElementById("result").textContent = event.submitter.id + ":" + field.value;
+        });
+        field.addEventListener("keydown", event => { if (field.value === "cancel") event.preventDefault(); });
+      </script>
+    HTML
+    page = Capybara::Session.new(:specdrive_enter_test, ->(_) { [200, {"content-type" => "text/html"}, [html]] })
+    page.visit("/")
+    field = page.find(:css, "#password")
+    field.set("secret")
+    field.send_keys(:enter)
+    assert_equal "submit:secret", page.find(:css, "#result").text
+    field.set("cancel")
+    field.send_keys(:enter)
+    assert_equal "submit:secret", page.find(:css, "#result").text
+  ensure
+    page&.driver&.quit
+  end
+
   def test_focus_aware_editor_typing_and_cancelable_keyboard_actions
     skip "Focus-aware profile requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
     Capybara.register_driver(:specdrive_editing_test) { |app| Specdrive::CapybaraAdapter::Driver.new(app, interaction_profile: "focus-aware") }
