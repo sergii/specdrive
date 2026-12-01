@@ -8,6 +8,28 @@ module Specdrive
   module CapybaraAdapter
     class StaleElement < Specdrive::Error; end
 
+    # Narrow CDP spelling adapter for existing tests that register document fixtures.
+    # This is not a Chrome debugging session or a general CDP implementation.
+    class DocumentPreload
+      def initialize(driver)
+        @driver = driver
+      end
+
+      def execute_cdp(method, **params)
+        case method
+        when "Page.addScriptToEvaluateOnNewDocument"
+          raise ArgumentError, "Expected source" unless params.keys == [:source] && params[:source].is_a?(String)
+          {"identifier" => @driver.command("preload_add", source: params[:source])}
+        when "Page.removeScriptToEvaluateOnNewDocument"
+          raise ArgumentError, "Expected identifier" unless params.keys == [:identifier] && params[:identifier].is_a?(String)
+          @driver.command("preload_remove", identifier: params[:identifier])
+          {}
+        else
+          raise ::Capybara::NotSupportedByDriverError, "Unsupported document preload command: #{method}"
+        end
+      end
+    end
+
     class Driver < ::Capybara::Driver::Base
       def initialize(app, performance_profile: nil, reuse_worker: nil, **options)
         @app = app
@@ -84,6 +106,11 @@ module Specdrive
       def recording_step=(sequence)
         @recording_step = sequence
         @worker.recording_step = sequence if @worker
+      end
+
+      def browser
+        raise ::Capybara::NotSupportedByDriverError, "No browser debugging session" unless @settings[:document_preload_profile] == "push-fixture-cdp"
+        DocumentPreload.new(self)
       end
 
       def visit(path)

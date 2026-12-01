@@ -113,18 +113,23 @@ module Specdrive
       @settling, @clock, @clock_epoch_ms = settling, clock, Integer(clock_epoch_ms)
       @bundle_cache = bundle_cache
       @bundle_digest = nil
+      @document_preload_profile = settings[:document_preload_profile]
+      raise ArgumentError, "Unknown document preload profile" unless %w[off push-fixture-cdp].include?(@document_preload_profile)
+      if @document_preload_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine) || clock != "real")
+        raise ArgumentError, "Document preload requires Node/jsdom and a real clock"
+      end
       @xhr_profile = settings[:xhr_profile]
       raise ArgumentError, "Unknown XHR profile" unless %w[off rack-sync-text].include?(@xhr_profile)
       if @xhr_profile == "rack-sync-text"
         raise ArgumentError, "Sync XHR requires Node/jsdom, a real clock and Rack" unless runtime == "node" && %w[jsdom jsdom31].include?(engine) && clock == "real" && app
         reader, @sync_reply = IO.pipe
         begin
-          @input, @output, @wait = Open3.popen2(runtime, Runtime.worker_path, engine, 3 => reader)
+          @input, @output, @wait = Open3.popen2(runtime, Runtime.worker_path, engine, @document_preload_profile, 3 => reader)
         ensure
           reader.close
         end
       else
-        @input, @output, @wait = Open3.popen2(runtime, Runtime.worker_path, engine)
+        @input, @output, @wait = Open3.popen2(runtime, Runtime.worker_path, engine, @document_preload_profile)
       end
       @mutex = Mutex.new
       @sequence = 0
@@ -159,7 +164,7 @@ module Specdrive
 
     def mount_html(html, url: "https://example.test/", bridge: false)
       # Only explicitly marked final classic scripts are eligible.
-      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, stylesheet_profile: @stylesheet_profile, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, form_profile: @form_profile, interaction_profile: @interaction_profile, range_geometry: @range_geometry, clipboard_profile: @clipboard_profile, storage_profile: @storage_profile, xhr_profile: @xhr_profile, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
+      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, stylesheet_profile: @stylesheet_profile, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, form_profile: @form_profile, interaction_profile: @interaction_profile, range_geometry: @range_geometry, clipboard_profile: @clipboard_profile, storage_profile: @storage_profile, xhr_profile: @xhr_profile, document_preload_profile: @document_preload_profile, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
       match = @bundle_cache != "off" && /<script data-domstride-cache="bundle">([^<]*(?:<(?!\/script\b)[^<]*)*)<\/script>\s*<\/body>\s*<\/html>\s*\z/i.match(html)
       return call("mount", html: html, url: url, bridge: bridge, **clock_options) unless match
 

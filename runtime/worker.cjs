@@ -24,6 +24,28 @@ let window, closeWindow, createWindow, assetParser, assetVirtualConsole;
 // Native Storage snapshots per origin in this worker's single top-level session.
 // No disk persistence, cross-worker sharing, storage events or multi-window semantics.
 const navigationStorage = new Map();
+const documentPreloads = new Map();
+const documentPreloadProfile = process.argv[3] || "off";
+function installPreloadFixtures(win) {
+  if (documentPreloadProfile !== "push-fixture-cdp" || !documentPreloads.size) return;
+  // Provide only the test-patchable surfaces. Never register a real service
+  // worker, grant a permission or invent a subscription.
+  if (!("Notification" in win)) {
+    class FixtureNotification {
+      constructor() { throw new win.DOMException("Notifications unavailable", "NotSupportedError"); }
+      static get permission() { return "denied"; }
+      static async requestPermission() { throw new win.DOMException("Notifications unavailable", "NotSupportedError"); }
+    }
+    Object.defineProperty(win, "Notification", {value:FixtureNotification, configurable:true});
+  }
+  if (!("serviceWorker" in win.navigator)) {
+    const container = new win.EventTarget();
+    container.getRegistration = async () => undefined;
+    container.register = async () => { throw new win.DOMException("Service workers unavailable", "NotSupportedError"); };
+    Object.defineProperty(win.navigator, "serviceWorker", {value:container, configurable:true});
+  }
+  for (const source of documentPreloads.values()) win.eval(source);
+}
 function captureNavigationStorage(win) {
   const origin = win.location.origin;
   if (origin === "null" || !/^https?:\/\//.test(origin)) return;
@@ -409,6 +431,7 @@ function prepareWindow(win, bridge, state) {
     if (state.websocketUrl && typeof win.WebSocket !== "function") throw new Error("UNSUPPORTED_WEBSOCKET_ENGINE");
     if (typeof win.WebSocket === "function") installWebSocket(win, state);
   }
+  if (state.documentPreloadProfile === "push-fixture-cdp") installPreloadFixtures(win);
   if (state.formProfile === "face-proxy") state.disposeFormProfile = require("./element_internals.cjs").installFormInternalsPrototype(win);
   if (state.mode === "virtual") state.clock = new VirtualClock(win, state.epoch);
   if (state.observerProfile !== "off" && state.observerProfile) installObservers(win, state);
@@ -700,10 +723,22 @@ async function execute(message) {
     window = undefined;
     pageState = undefined;
     navigationStorage.clear();
+    documentPreloads.clear();
     handles.clear();
     identities = new WeakMap();
     bundleEntry = null;
     bundleOutcome = null;
+    return true;
+  }
+  if (message.command === "preload_add" || message.command === "preload_remove") {
+    if (documentPreloadProfile !== "push-fixture-cdp") throw new Error("UNSUPPORTED_DOCUMENT_PRELOAD");
+    if (message.command === "preload_add") {
+      if (typeof message.source !== "string" || Buffer.byteLength(message.source) > 65536 || documentPreloads.size >= 8) throw new Error("UNSUPPORTED_DOCUMENT_PRELOAD_LIMIT");
+      const identifier = require("node:crypto").randomUUID();
+      documentPreloads.set(identifier, message.source);
+      return identifier;
+    }
+    if (!documentPreloads.delete(message.identifier)) throw new Error("UNSUPPORTED_DOCUMENT_PRELOAD_IDENTIFIER");
     return true;
   }
   if (message.command === "confirm_arm") {
@@ -749,7 +784,7 @@ async function execute(message) {
     }
     mark("mount.close_previous");
     handles.clear(); identities = new WeakMap();
-    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, rangeGeometry: message.range_geometry, clipboardProfile: message.clipboard_profile, storageProfile: message.storage_profile, xhrProfile: message.xhr_profile, fetches: 0, activity: 0 };
+    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, rangeGeometry: message.range_geometry, clipboardProfile: message.clipboard_profile, storageProfile: message.storage_profile, xhrProfile: message.xhr_profile, documentPreloadProfile: message.document_preload_profile, fetches: 0, activity: 0 };
     if (pageState.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
       if (!message.bridge || message.clock === "virtual" || message.bundle) throw new Error("UNSUPPORTED_NATIVE_FORM_MOUNT");
       const { html, bundle, ...options } = message;
