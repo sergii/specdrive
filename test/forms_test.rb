@@ -83,6 +83,29 @@ class FormsTest < Minitest::Test
     page&.driver&.quit
   end
 
+  def test_empty_editor_arrow_up_dispatches_without_inventing_selection_movement
+    skip "Focus-aware profile requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
+    Capybara.register_driver(:specdrive_empty_editing_test) { |app| Specdrive::CapybaraAdapter::Driver.new(app, interaction_profile: "focus-aware") }
+    html = <<~HTML
+      <div id="editor" contenteditable="true"><p><br></p></div><output id="events"></output>
+      <script>
+        document.getElementById("editor").addEventListener("keydown", e => {
+          document.getElementById("events").textContent = e.key;
+        });
+      </script>
+    HTML
+    page = Capybara::Session.new(:specdrive_empty_editing_test, ->(_) { [200, {"content-type" => "text/html"}, [html]] })
+    page.visit("/")
+    editor = page.find(:css, "#editor")
+    editor.send_keys(:up)
+    assert_equal "ArrowUp", page.find(:css, "#events").text
+    assert_equal "", editor.text
+    editor.send_keys("a")
+    assert_raises(Capybara::NotSupportedByDriverError) { editor.send_keys(:up) }
+  ensure
+    page&.driver&.quit
+  end
+
   def test_synthetic_clipboard_transfers_only_explicit_string_payloads
     skip "Synthetic clipboard requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
     Specdrive::Session.open(clipboard_profile: "synthetic-text") do |page|

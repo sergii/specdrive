@@ -70,6 +70,11 @@ async function sendEditingKeys(win, node, keys) {
       if (control) keyboard("keydown", "Control", true);
       try {
         if (keyboard("keydown", key, control) && !control) {
+          // On an empty editing host there is no previous line to move to.
+          // The keydown still reaches application handlers; no synthetic edit is made.
+          if (key === "ArrowUp" && node.textContent === "" &&
+              Array.from(node.querySelectorAll("*")).every(el => ["P", "DIV", "BR", "SPAN"].includes(el.tagName)) &&
+              selection.isCollapsed) continue;
           if (item.kind !== "text" && key !== "Enter") throw new Error("UNSUPPORTED_EDITOR_DEFAULT_KEY: " + key);
           const inputType = item.kind === "text" ? "insertText" : "insertParagraph";
           const data = item.kind === "text" ? key : null;

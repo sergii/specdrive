@@ -21,6 +21,32 @@ const BUNDLE_MARKER = '<script data-domstride-cache="bundle"></script>';
 const MAX_BUNDLE_BYTES = 8 * 1024 * 1024;
 const engine = process.argv[2] || "jsdom";
 let window, closeWindow, createWindow, assetParser, assetVirtualConsole;
+// Native Storage snapshots per origin in this worker's single top-level session.
+// No disk persistence, cross-worker sharing, storage events or multi-window semantics.
+const navigationStorage = new Map();
+function captureNavigationStorage(win) {
+  const origin = win.location.origin;
+  if (origin === "null" || !/^https?:\/\//.test(origin)) return;
+  if (!navigationStorage.has(origin) && navigationStorage.size >= 8) throw new Error("NAVIGATION_STORAGE_ORIGIN_LIMIT");
+  const snapshot = {};
+  for (const kind of ["localStorage", "sessionStorage"]) {
+    const storage = win[kind];
+    const entries = [];
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      entries.push([key, storage.getItem(key)]);
+    }
+    snapshot[kind] = entries;
+  }
+  navigationStorage.set(origin, snapshot);
+}
+function restoreNavigationStorage(win) {
+  const snapshot = navigationStorage.get(win.location.origin);
+  if (!snapshot) return;
+  for (const kind of ["localStorage", "sessionStorage"]) {
+    for (const [key, value] of snapshot[kind]) win[kind].setItem(key, value);
+  }
+}
 const javascriptErrors = [];
 const errorListeners = new Set();
 class JavaScriptFailure extends Error {}
@@ -257,6 +283,7 @@ function installConfirm(win) {
 }
 
 function prepareWindow(win, bridge, state) {
+  if (state.storageProfile === "session-origin") restoreNavigationStorage(win);
   installErrorCapture(win);
   installConfirm(win);
   if (["static-desktop", "static-desktop-non-touch"].includes(state.mediaProfile)) installStaticMedia(win, { nonTouch: state.mediaProfile === "static-desktop-non-touch" });
@@ -567,6 +594,7 @@ async function execute(message) {
     }
     window = undefined;
     pageState = undefined;
+    navigationStorage.clear();
     handles.clear();
     identities = new WeakMap();
     bundleEntry = null;
@@ -604,6 +632,8 @@ async function execute(message) {
     }
     mark("mount.assets_total");
     if (window) {
+      if (pageState?.storageProfile === "session-origin" && message.storage_profile === "session-origin") captureNavigationStorage(window);
+      else navigationStorage.clear();
       pageState?.disposeFormProfile?.();
       pageState?.clearBlobURLs?.();
       if (pageState?.clearBlobURLs) pageState.disposed = true;
@@ -614,7 +644,7 @@ async function execute(message) {
     }
     mark("mount.close_previous");
     handles.clear(); identities = new WeakMap();
-    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, rangeGeometry: message.range_geometry, clipboardProfile: message.clipboard_profile, fetches: 0, activity: 0 };
+    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, rangeGeometry: message.range_geometry, clipboardProfile: message.clipboard_profile, storageProfile: message.storage_profile, fetches: 0, activity: 0 };
     if (pageState.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
       if (!message.bridge || message.clock === "virtual" || message.bundle) throw new Error("UNSUPPORTED_NATIVE_FORM_MOUNT");
       const { html, bundle, ...options } = message;
