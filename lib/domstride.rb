@@ -61,6 +61,11 @@ module Specdrive
       if @range_geometry != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
         raise ArgumentError, "Empty range geometry requires Node/jsdom"
       end
+      @editor_checkpoint = settings[:editor_checkpoint]
+      raise ArgumentError, "Unknown editor checkpoint" unless %w[off rack-requests].include?(@editor_checkpoint)
+      if @editor_checkpoint == "rack-requests" && (settings[:interaction_profile] != "focus-aware" || clock != "real" || !app)
+        raise ArgumentError, "Editor checkpoint requires focus-aware interaction, real clock and Rack"
+      end
       @interaction_profile = settings[:interaction_profile]
       raise ArgumentError, "Unknown interaction profile" unless %w[off focus-aware].include?(@interaction_profile)
       if @interaction_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
@@ -174,7 +179,7 @@ module Specdrive
 
     def mount_html(html, url: "https://example.test/", bridge: false)
       # Only explicitly marked final classic scripts are eligible.
-      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, import_timing: @import_timing, stylesheet_profile: @stylesheet_profile, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, form_profile: @form_profile, interaction_profile: @interaction_profile, range_geometry: @range_geometry, clipboard_profile: @clipboard_profile, storage_profile: @storage_profile, xhr_profile: @xhr_profile, document_preload_profile: @document_preload_profile, screenshot_profile: @screenshot_profile, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
+      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, import_timing: @import_timing, stylesheet_profile: @stylesheet_profile, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, form_profile: @form_profile, interaction_profile: @interaction_profile, editor_checkpoint: @editor_checkpoint, range_geometry: @range_geometry, clipboard_profile: @clipboard_profile, storage_profile: @storage_profile, xhr_profile: @xhr_profile, document_preload_profile: @document_preload_profile, screenshot_profile: @screenshot_profile, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
       match = @bundle_cache != "off" && /<script data-domstride-cache="bundle">([^<]*(?:<(?!\/script\b)[^<]*)*)<\/script>\s*<\/body>\s*<\/html>\s*\z/i.match(html)
       return call("mount", html: html, url: url, bridge: bridge, **clock_options) unless match
 

@@ -150,6 +150,20 @@ function findHandles(message) {
     return row;
   });
 }
+// Only wait for in-flight application bridge requests. No fixed debounce
+// guesses, synthetic selection, or direct calls into a rich-text editor.
+async function editingCheckpoint() {
+  const state = pageState;
+  if (!state || state.mode !== "real" || state.fetches === 0) return;
+  const deadline = performance.now() + 2000;
+  while (state.fetches > 0) {
+    if (state !== pageState || state.disposed) throw new Error("EDITOR_DOCUMENT_DISPOSED");
+    if (performance.now() >= deadline) throw new Error("EDITOR_REQUEST_SETTLING_DEADLINE");
+    await new Promise(resolve => setTimeout(resolve, 5));
+    checkJavaScript();
+  }
+  await turn();
+}
 function nodeAction(message) {
   const node = resolveHandle(message.handle);
   switch (message.operation) {
@@ -170,7 +184,7 @@ function nodeAction(message) {
     case "click": return forms.activate(node, pageState?.interactionProfile === "focus-aware");
     case "select_option": return forms.selectOption(window, node, true);
     case "unselect_option": return forms.selectOption(window, node, false);
-    case "send_keys": return forms.sendKeys(window, node, message.keys, false, pageState?.interactionProfile === "focus-aware", pageState?.mode === "real");
+    case "send_keys": return forms.sendKeys(window, node, message.keys, false, pageState?.interactionProfile === "focus-aware", pageState?.mode === "real", pageState?.editorCheckpoint === "rack-requests" ? editingCheckpoint : null);
     case "attach_files":
       if (engine === "happy-dom") throw new Error("UNSUPPORTED_FILE_ENGINE");
       return forms.attachFiles(window, node, message.files);
@@ -583,7 +597,7 @@ function element(selector) {
 
 function action(message) {
   switch (message.command) {
-    case "send_keys": return forms.sendPageKeys(window, message.keys, pageState?.interactionProfile === "focus-aware", pageState?.mode === "real");
+    case "send_keys": return forms.sendPageKeys(window, message.keys, pageState?.interactionProfile === "focus-aware", pageState?.mode === "real", pageState?.editorCheckpoint === "rack-requests" ? editingCheckpoint : null);
     case "observer_intersection":
       if (!pageState?.notifyIntersection) throw new Error("Observer profile is disabled");
       return pageState.notifyIntersection(element(message.selector), message.intersecting);
@@ -864,7 +878,7 @@ async function execute(message) {
     }
     mark("mount.close_previous");
     handles.clear(); identities = new WeakMap();
-    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, rangeGeometry: message.range_geometry, clipboardProfile: message.clipboard_profile, storageProfile: message.storage_profile, xhrProfile: message.xhr_profile, documentPreloadProfile: message.document_preload_profile, screenshotProfile: message.screenshot_profile, fetches: 0, activity: 0 };
+    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, editorCheckpoint: message.editor_checkpoint, rangeGeometry: message.range_geometry, clipboardProfile: message.clipboard_profile, storageProfile: message.storage_profile, xhrProfile: message.xhr_profile, documentPreloadProfile: message.document_preload_profile, screenshotProfile: message.screenshot_profile, fetches: 0, activity: 0 };
     if (pageState.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
       if (!message.bridge || message.clock === "virtual" || message.bundle) throw new Error("UNSUPPORTED_NATIVE_FORM_MOUNT");
       const { html, bundle, ...options } = message;

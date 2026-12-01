@@ -128,10 +128,11 @@ begin
       candidate_env["SPECDRIVE_MEDIA_PROFILE"] = "static-desktop-non-touch"
       candidate_env["SPECDRIVE_STORAGE_PROFILE"] = "session-origin"
       candidate_env["SPECDRIVE_IMPORT_TIMING"] = "task-boundary"
+      candidate_env["SPECDRIVE_EDITOR_CHECKPOINT"] = "rack-requests"
       candidate_env["SPECDRIVE_XHR_PROFILE"] = "rack-sync-text"
       # Exercise the same Rack transport independently of the upstream suite.
       result[:phases][:sync_xhr_regression] = run(output, "sync-xhr-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/sync_xhr_test.rb", __dir__)])
-      result[:phases][:forms_regression] = run(output, "forms-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/forms_test.rb", __dir__), "--name", "/test_focus_aware_element_enter_submits_form_and_honors_cancel|test_tab_waits_for_editor_frame_handlers_without_faking_consumption/"])
+      result[:phases][:forms_regression] = run(output, "forms-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/forms_test.rb", __dir__), "--name", "/test_focus_aware_element_enter_submits_form_and_honors_cancel|test_tab_waits_for_editor_frame_handlers_without_faking_consumption|test_editor_checkpoint_waits_for_real_input_request_and_tab_handler/"])
       result[:phases][:import_timing_regression] = run(output, "import-timing-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/assets_test.rb", __dir__), "--name", "test_computed_import_task_boundary_preserves_prior_initialization"])
       result[:phases][:snapshot_regression] = run(output, "snapshot-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/snapshot_screenshot_test.rb", __dir__)], env: {"SPECDRIVE_SCREENSHOT_CHROME"=>"/usr/bin/google-chrome"})
       save.call

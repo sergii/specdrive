@@ -37,7 +37,29 @@ function explicitEditingHost(node) {
   return node.matches('[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]') &&
     !node.closest("[inert], [hidden]") && node.isConnected;
 }
-async function sendEditingKeys(win, node, keys, realClock) {
+// Structural diagnostics only: never include field values, editor text, IDs or HTML.
+function editingState(win, node) {
+  const selection = win.getSelection();
+  const point = selection.anchorNode;
+  const listboxes = Array.from(win.document.querySelectorAll('[role="listbox"]')).slice(0, 8);
+  const active = node.getAttribute("aria-activedescendant");
+  return {
+    focused: win.document.activeElement === node,
+    selection_type: point?.nodeType ?? null,
+    selection_inside: Boolean(point && node.contains(point)),
+    collapsed: selection.isCollapsed,
+    anchor_offset: selection.anchorOffset,
+    editor_text_length: node.textContent.length,
+    controls_present: node.hasAttribute("aria-controls"),
+    active_descendant_present: Boolean(active && win.document.getElementById(active)),
+    listboxes: listboxes.map(box => ({
+      hidden: box.hidden || box.getAttribute("aria-hidden") === "true" || win.getComputedStyle(box).display === "none" || win.getComputedStyle(box).visibility === "hidden",
+      options: box.querySelectorAll('[role="option"]').length,
+      selected: box.querySelectorAll('[aria-selected="true"],[aria-selected=""]').length
+    }))
+  };
+}
+async function sendEditingKeys(win, node, keys, realClock, checkpoint) {
   if (!realClock) throw new Error("UNSUPPORTED_EDITOR_VIRTUAL_CLOCK");
   const special = new Set(["Enter", "Tab", "ArrowUp", "Escape"]);
   if (keys.some(item => !(item.kind === "text" && typeof item.value === "string" && !/[\r\n\t]/.test(item.value)) &&
@@ -56,10 +78,11 @@ async function sendEditingKeys(win, node, keys, realClock) {
   // Legacy keyCode/which still appear in browser editor keyboard handlers.
   // Only derive codes for the explicit named keys and unambiguous ASCII letters/digits.
   const keyCodes = { Enter: 13, Tab: 9, ArrowUp: 38, Escape: 27, Control: 17, " ": 32 };
+  const physicalCodes = { Enter: "Enter", Tab: "Tab", ArrowUp: "ArrowUp", Escape: "Escape", Control: "ControlLeft", " ": "Space" };
   const keyboard = (type, key, ctrlKey = false) => {
     const keyCode = keyCodes[key] ?? (/^[a-z0-9]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0);
     return node.dispatchEvent(new win.KeyboardEvent(type, {
-      key, keyCode, which: keyCode, ctrlKey, bubbles: true, cancelable: type === "keydown", composed: true
+      key, code: physicalCodes[key] ?? "", keyCode, which: keyCode, ctrlKey, bubbles: true, cancelable: type === "keydown", composed: true
     }));
   };
   // Let the engine's queued selectionchange event reach the editor.
@@ -71,6 +94,7 @@ async function sendEditingKeys(win, node, keys, realClock) {
       // installing keyboard handlers in a rendering callback. Give the real
       // frame and its promise continuations a chance to run before Tab.
       if (item.kind === "special" && key === "Tab") {
+        if (checkpoint) await checkpoint();
         await new Promise(resolve => win.requestAnimationFrame(resolve));
         await new Promise(resolve => win.setTimeout(resolve, 0));
         if (!node.isConnected || win.document.activeElement !== node) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
@@ -84,7 +108,10 @@ async function sendEditingKeys(win, node, keys, realClock) {
           if (key === "ArrowUp" && node.textContent === "" &&
               Array.from(node.querySelectorAll("*")).every(el => ["P", "DIV", "BR", "SPAN"].includes(el.tagName)) &&
               selection.isCollapsed) continue;
-          if (item.kind !== "text" && key !== "Enter") throw new Error("UNSUPPORTED_EDITOR_DEFAULT_KEY: " + key);
+          if (item.kind !== "text" && key !== "Enter") {
+            const details = key === "Tab" && checkpoint ? " " + JSON.stringify(editingState(win, node)) : "";
+            throw new Error("UNSUPPORTED_EDITOR_DEFAULT_KEY: " + key + details);
+          }
           const inputType = item.kind === "text" ? "insertText" : "insertParagraph";
           const data = item.kind === "text" ? key : null;
           if (node.dispatchEvent(new win.InputEvent("beforeinput", { inputType, data, bubbles: true, cancelable: true, composed: true }))) {
@@ -112,12 +139,15 @@ async function sendEditingKeys(win, node, keys, realClock) {
       }
       // Drain a normal event-loop turn, including queued selectionchange, rather than dispatching a fabricated event.
       await new Promise(resolve => win.setTimeout(resolve, 0));
+      // A real request triggered by input may populate or filter the editor menu.
+      // The bridge owns the deadline; never retry an already dispatched key.
+      if (checkpoint) await checkpoint();
     }
   }
   return true;
 }
-function sendKeys(win, node, keys, implicitSubmit = false, focusAware = false, realClock = true) {
-  if (focusAware && explicitEditingHost(node)) return sendEditingKeys(win, node, keys, realClock);
+function sendKeys(win, node, keys, implicitSubmit = false, focusAware = false, realClock = true, checkpoint = null) {
+  if (focusAware && explicitEditingHost(node)) return sendEditingKeys(win, node, keys, realClock, checkpoint);
   const text = node.tagName === "TEXTAREA" || (node.tagName === "INPUT" && ["text", "search", "tel", "url", "password"].includes(node.type));
   if (!text) throw new Error("UNSUPPORTED_KEY_TARGET");
   if (node.matches(":disabled") || node.readOnly) throw new Error("Element is disabled or readonly");
@@ -159,10 +189,10 @@ function sendKeys(win, node, keys, implicitSubmit = false, focusAware = false, r
   return true;
 }
 
-function sendPageKeys(win, keys, focusAware = false, realClock = true) {
+function sendPageKeys(win, keys, focusAware = false, realClock = true, checkpoint = null) {
   const node = win.document.activeElement;
   if (!node) throw new Error("UNSUPPORTED_KEY_TARGET");
-  if (focusAware && explicitEditingHost(node)) return sendEditingKeys(win, node, keys, realClock);
+  if (focusAware && explicitEditingHost(node)) return sendEditingKeys(win, node, keys, realClock, checkpoint);
   if (node.tagName === "TEXTAREA" || (node.tagName === "INPUT" && ["text","search","tel","url","password"].includes(node.type))) {
     return sendKeys(win, node, keys, true);
   }

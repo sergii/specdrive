@@ -106,6 +106,49 @@ class FormsTest < Minitest::Test
     page&.driver&.quit
   end
 
+  def test_editor_checkpoint_waits_for_real_input_request_and_tab_handler
+    skip "Focus-aware profile requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
+    Capybara.register_driver(:specdrive_editor_request_test) do |app|
+      Specdrive::CapybaraAdapter::Driver.new(app, interaction_profile: "focus-aware", editor_checkpoint: "rack-requests")
+    end
+    html = <<~HTML
+      <div id="editor" contenteditable="true"></div><output id="result"></output>
+      <script>
+        const editor = document.getElementById("editor");
+        editor.addEventListener("input", () => {
+          if (editor.textContent !== "@") return;
+          fetch("/suggestions").then(response => response.text()).then(text => {
+            const box = document.createElement("ul"); box.setAttribute("role","listbox");
+            const item = document.createElement("li"); item.setAttribute("role","option");
+            item.textContent = text; box.append(item); document.body.append(box);
+            editor.addEventListener("keydown", event => {
+              if (event.key === "Tab" && event.code === "Tab") {
+                event.preventDefault();
+                document.getElementById("result").textContent = editor.textContent + ":" + item.textContent;
+              }
+            }, {once:false});
+          });
+        });
+      </script>
+    HTML
+    app = lambda do |env|
+      if env["PATH_INFO"] == "/suggestions"
+        sleep 0.1
+        [200, {"content-type"=>"text/plain"}, ["real option"]]
+      else
+        [200, {"content-type"=>"text/html"}, [html]]
+      end
+    end
+    page = Capybara::Session.new(:specdrive_editor_request_test, app)
+    page.visit("/")
+    editor = page.find(:css, "#editor")
+    editor.send_keys("@a", :tab)
+    assert_equal "@a:real option", page.find(:css, "#result").text
+    assert_equal "real option", page.find(:css, '[role="option"]').text
+  ensure
+    page&.driver&.quit
+  end
+
   def test_focus_aware_editor_typing_and_cancelable_keyboard_actions
     skip "Focus-aware profile requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
     Capybara.register_driver(:specdrive_editing_test) { |app| Specdrive::CapybaraAdapter::Driver.new(app, interaction_profile: "focus-aware") }
