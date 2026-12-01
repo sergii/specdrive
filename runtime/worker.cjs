@@ -170,7 +170,7 @@ function nodeAction(message) {
     case "click": return forms.activate(node, pageState?.interactionProfile === "focus-aware");
     case "select_option": return forms.selectOption(window, node, true);
     case "unselect_option": return forms.selectOption(window, node, false);
-    case "send_keys": return forms.sendKeys(window, node, message.keys, false, pageState?.interactionProfile === "focus-aware");
+    case "send_keys": return forms.sendKeys(window, node, message.keys, false, pageState?.interactionProfile === "focus-aware", pageState?.mode === "real");
     case "attach_files":
       if (engine === "happy-dom") throw new Error("UNSUPPORTED_FILE_ENGINE");
       return forms.attachFiles(window, node, message.files);
@@ -583,7 +583,7 @@ function element(selector) {
 
 function action(message) {
   switch (message.command) {
-    case "send_keys": return forms.sendPageKeys(window, message.keys, pageState?.interactionProfile === "focus-aware");
+    case "send_keys": return forms.sendPageKeys(window, message.keys, pageState?.interactionProfile === "focus-aware", pageState?.mode === "real");
     case "observer_intersection":
       if (!pageState?.notifyIntersection) throw new Error("Observer profile is disabled");
       return pageState.notifyIntersection(element(message.selector), message.intersecting);
@@ -845,7 +845,7 @@ async function execute(message) {
         const reply = await rackRequest(url, "GET");
         if (typeof reply.websocket_cookie === "string") websocketCookie = reply.websocket_cookie;
         return reply;
-      }, message.asset_warnings, commandPhases, assetParser, assetVirtualConsole, message.stylesheet_profile);
+      }, message.asset_warnings, commandPhases, assetParser, assetVirtualConsole, message.stylesheet_profile, message.import_timing);
       prepared.html = resolved.html;
       moduleCode = resolved.moduleCode;
       importmapOutcome = resolved.importmapCache;

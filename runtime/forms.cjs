@@ -37,7 +37,8 @@ function explicitEditingHost(node) {
   return node.matches('[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]') &&
     !node.closest("[inert], [hidden]") && node.isConnected;
 }
-async function sendEditingKeys(win, node, keys) {
+async function sendEditingKeys(win, node, keys, realClock) {
+  if (!realClock) throw new Error("UNSUPPORTED_EDITOR_VIRTUAL_CLOCK");
   const special = new Set(["Enter", "Tab", "ArrowUp", "Escape"]);
   if (keys.some(item => !(item.kind === "text" && typeof item.value === "string" && !/[\r\n\t]/.test(item.value)) &&
       !(item.kind === "special" && special.has(item.value)) &&
@@ -66,6 +67,14 @@ async function sendEditingKeys(win, node, keys) {
   for (const item of keys) {
     for (const key of item.kind === "text" ? Array.from(item.value) : [item.value]) {
       if (!node.isConnected || win.document.activeElement !== node) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
+      // An asynchronously populated editor menu can insert its items before
+      // installing keyboard handlers in a rendering callback. Give the real
+      // frame and its promise continuations a chance to run before Tab.
+      if (item.kind === "special" && key === "Tab") {
+        await new Promise(resolve => win.requestAnimationFrame(resolve));
+        await new Promise(resolve => win.setTimeout(resolve, 0));
+        if (!node.isConnected || win.document.activeElement !== node) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
+      }
       const control = item.kind === "chord";
       if (control) keyboard("keydown", "Control", true);
       try {
@@ -107,8 +116,8 @@ async function sendEditingKeys(win, node, keys) {
   }
   return true;
 }
-function sendKeys(win, node, keys, implicitSubmit = false, focusAware = false) {
-  if (focusAware && explicitEditingHost(node)) return sendEditingKeys(win, node, keys);
+function sendKeys(win, node, keys, implicitSubmit = false, focusAware = false, realClock = true) {
+  if (focusAware && explicitEditingHost(node)) return sendEditingKeys(win, node, keys, realClock);
   const text = node.tagName === "TEXTAREA" || (node.tagName === "INPUT" && ["text", "search", "tel", "url", "password"].includes(node.type));
   if (!text) throw new Error("UNSUPPORTED_KEY_TARGET");
   if (node.matches(":disabled") || node.readOnly) throw new Error("Element is disabled or readonly");
@@ -150,10 +159,10 @@ function sendKeys(win, node, keys, implicitSubmit = false, focusAware = false) {
   return true;
 }
 
-function sendPageKeys(win, keys, focusAware = false) {
+function sendPageKeys(win, keys, focusAware = false, realClock = true) {
   const node = win.document.activeElement;
   if (!node) throw new Error("UNSUPPORTED_KEY_TARGET");
-  if (focusAware && explicitEditingHost(node)) return sendEditingKeys(win, node, keys);
+  if (focusAware && explicitEditingHost(node)) return sendEditingKeys(win, node, keys, realClock);
   if (node.tagName === "TEXTAREA" || (node.tagName === "INPUT" && ["text","search","tel","url","password"].includes(node.type))) {
     return sendKeys(win, node, keys, true);
   }

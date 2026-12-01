@@ -14,7 +14,7 @@ function remember(key, entry) {
 const MAX_BYTES = 8 * 1024 * 1024;
 
 // Resolve computed controller imports against a bounded registry of exact pins.
-function rewriteDynamicImports(source, imports) {
+function rewriteDynamicImports(source, imports, importTiming = "bundled") {
   const ast = require("acorn").parse(source, { ecmaVersion: "latest", sourceType: "module" });
   const edits = [], stack = [ast];
   let helper = "__domstride_import";
@@ -37,17 +37,24 @@ function rewriteDynamicImports(source, imports) {
   const pins = Object.keys(imports).filter(key => /(?:^|\/)[^/]+_controller$/.test(key) && typeof imports[key] === "string");
   if (pins.length > MAX_FILES) throw new Error("Dynamic controller pin limit exceeded");
   for (const edit of edits.sort((a,b) => b.start-a.start)) source = source.slice(0, edit.start) + edit.text + source.slice(edit.end);
-  const cases = pins.map(pin => "case " + JSON.stringify(pin) + ": return import(" + JSON.stringify(pin) + ");").join("\n");
+  // Bundling can collapse a cold dynamic module load into a microtask,
+  // overtaking tasks queued by already evaluated static modules.
+  const cases = pins.map(pin => {
+    const load = "import(" + JSON.stringify(pin) + ")";
+    return "case " + JSON.stringify(pin) + ": return " +
+      (importTiming === "task-boundary" ? "new Promise(resolve => setTimeout(resolve, 0)).then(() => " + load + ")" : load) + ";";
+  }).join("\n");
   return "function " + helper + "(specifier) { switch(String(specifier)) { " + cases +
     " default: return Promise.reject(new Error('UNSUPPORTED_DYNAMIC_IMPORT: ' + specifier)); } }\n" + source;
 }
 
-async function prepareAssets(html, url, request, warningPolicy = "strict", phases = null, Parser = null, VirtualConsole = null, stylesheetProfile = "off") {
+async function prepareAssets(html, url, request, warningPolicy = "strict", phases = null, Parser = null, VirtualConsole = null, stylesheetProfile = "off", importTiming = "bundled") {
   let phaseStart = performance.now();
   const mark = name => {
     if (phases) phases[name] = performance.now() - phaseStart;
     phaseStart = performance.now();
   };
+  if (!["bundled", "task-boundary"].includes(importTiming)) throw new Error("Unknown import timing profile");
   if (!["strict", "direct-eval"].includes(warningPolicy)) throw new Error("Unknown asset warning policy");
   // Reuse the selected DOM engine; do not load a second jsdom version.
   if (!Parser || !VirtualConsole) throw new Error("Asset parser constructor required");
@@ -116,7 +123,7 @@ async function prepareAssets(html, url, request, warningPolicy = "strict", phase
     let importmapCache = null;
     if (modules.length) {
       const enabled = process.env.DOMSTRIDE_IMPORTMAP_CACHE === "1" && warningPolicy === "strict";
-      const key = enabled ? digest(JSON.stringify([url, imports, modules, Array.from(inline), warningPolicy])) : null;
+      const key = enabled ? digest(JSON.stringify([url, imports, modules, Array.from(inline), warningPolicy, importTiming])) : null;
       const previous = enabled ? compiledModules.get(key) : null;
       const dependencies = new Map();
       if (previous) {
@@ -166,11 +173,11 @@ async function prepareAssets(html, url, request, warningPolicy = "strict", phase
             });
             build.onLoad({ filter: /.*/, namespace: "rack-js" }, async args => {
               if (args.path === entry) return { contents: modules.map(path => "import " + JSON.stringify(path) + ";").join("\n"), loader: "js" };
-              if (inline.has(args.path)) return { contents: rewriteDynamicImports(inline.get(args.path), imports), loader: "js" };
+              if (inline.has(args.path)) return { contents: rewriteDynamicImports(inline.get(args.path), imports, importTiming), loader: "js" };
               const asset = await load(args.path);
               if (asset.url !== args.path) throw new Error("UNSUPPORTED_MODULE_REDIRECT: " + args.path);
               if (enabled) dependencies.set(args.path, digest(asset.source));
-              return { contents: rewriteDynamicImports(asset.source, imports), loader: "js" };
+              return { contents: rewriteDynamicImports(asset.source, imports, importTiming), loader: "js" };
             });
           }
         }]

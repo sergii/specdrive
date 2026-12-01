@@ -81,6 +81,31 @@ class FormsTest < Minitest::Test
     page&.driver&.quit
   end
 
+  def test_tab_waits_for_editor_frame_handlers_without_faking_consumption
+    skip "Focus-aware profile requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
+    Capybara.register_driver(:specdrive_tab_frame_test) { |app| Specdrive::CapybaraAdapter::Driver.new(app, interaction_profile: "focus-aware") }
+    html = <<~HTML
+      <div id="editor" contenteditable="true">text</div><output id="result"></output>
+    HTML
+    page = Capybara::Session.new(:specdrive_tab_frame_test, ->(_) { [200, {"content-type" => "text/html"}, [html]] })
+    page.visit("/")
+    editor = page.find(:css, "#editor")
+    editor.click
+    page.execute_script <<~JS
+      requestAnimationFrame(() => document.getElementById("editor").addEventListener("keydown", event => {
+        if (event.key === "Tab") {
+          event.preventDefault();
+          document.getElementById("result").textContent = "handled";
+        }
+      }, {once:true}));
+    JS
+    editor.send_keys(:tab)
+    assert_equal "handled", page.find(:css, "#result").text
+    assert_raises(Capybara::NotSupportedByDriverError) { editor.send_keys(:tab) }
+  ensure
+    page&.driver&.quit
+  end
+
   def test_focus_aware_editor_typing_and_cancelable_keyboard_actions
     skip "Focus-aware profile requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
     Capybara.register_driver(:specdrive_editing_test) { |app| Specdrive::CapybaraAdapter::Driver.new(app, interaction_profile: "focus-aware") }
