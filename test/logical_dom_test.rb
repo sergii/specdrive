@@ -278,6 +278,44 @@ class LogicalDOMTest < Minitest::Test
     end
   end
 
+  def test_logical_caret_geometry_is_scoped_and_does_not_mutate_selection
+    skip "Range geometry profile requires Node/jsdom" if ENV["DOMSTRIDE_RUNTIME"] == "bun" || ENV["DOMSTRIDE_ENGINE"] == "happy-dom"
+    %w[jsdom jsdom31].each do |engine|
+      Domstride::Session.open(engine: engine, range_geometry: "logical-caret") do |page|
+        page.mount_html('<!doctype html><div id="editor" contenteditable="true" tabindex="0">Hello <span>world</span><span contenteditable="false">locked</span></div><p id="outside">Outside</p>')
+        assert_equal [41,1,0,16,1,41,5,true,true,0,0,0,0,true], page.evaluate_script(<<~JS)
+          (() => {
+            const editor = document.getElementById("editor");
+            editor.focus();
+            const range = document.createRange();
+            range.setStart(editor.firstChild, 5);
+            range.collapse(true);
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            const html = editor.innerHTML;
+            const rect = range.getBoundingClientRect(), list = range.getClientRects();
+            const unchanged = selection.anchorNode === editor.firstChild && selection.anchorOffset === 5;
+            const textRange = range.cloneRange();
+            textRange.setStart(editor.firstChild, 0);
+            const outside = document.createRange();
+            outside.setStart(document.getElementById("outside").firstChild, 1);
+            outside.collapse(true);
+            const locked = document.createRange();
+            locked.setStart(editor.lastChild.firstChild, 1);
+            locked.collapse(true);
+            editor.blur();
+            return [rect.x,rect.y,rect.width,rect.height,list.length,list.item(0).x,
+              selection.anchorOffset,unchanged,editor.innerHTML===html,
+              textRange.getBoundingClientRect().height,outside.getBoundingClientRect().height,
+              locked.getBoundingClientRect().height,range.getBoundingClientRect().height,
+              list.item(1)===null];
+          })()
+        JS
+      end
+    end
+  end
+
   def test_range_geometry_is_off_by_default
     assert_equal "off", Domstride::Configuration.resolve(env: {})[:range_geometry]
     assert_raises(ArgumentError) { Domstride::Session.new(range_geometry: "unknown") }

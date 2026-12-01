@@ -57,9 +57,9 @@ module Specdrive
         raise ArgumentError, "Synthetic text clipboard requires Node/jsdom"
       end
       @range_geometry = settings[:range_geometry]
-      raise ArgumentError, "Unknown range geometry profile" unless %w[off empty-layout].include?(@range_geometry)
+      raise ArgumentError, "Unknown range geometry profile" unless %w[off empty-layout logical-caret].include?(@range_geometry)
       if @range_geometry != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
-        raise ArgumentError, "Empty range geometry requires Node/jsdom"
+        raise ArgumentError, "Range geometry requires Node/jsdom"
       end
       @editor_checkpoint = settings[:editor_checkpoint]
       raise ArgumentError, "Unknown editor checkpoint" unless %w[off rack-requests].include?(@editor_checkpoint)

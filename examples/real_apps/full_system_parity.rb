@@ -128,7 +128,7 @@ begin
       candidate_env["SPECDRIVE_OBSERVER_PROFILE"] = "logical-visible-manual-resize"
       candidate_env["SPECDRIVE_FORM_PROFILE"] = "face-proxy"
       candidate_env["SPECDRIVE_INTERACTION_PROFILE"] = "focus-aware"
-      candidate_env["SPECDRIVE_RANGE_GEOMETRY"] = "empty-layout"
+      candidate_env["SPECDRIVE_RANGE_GEOMETRY"] = "logical-caret"
       candidate_env["SPECDRIVE_CLIPBOARD_PROFILE"] = "synthetic-text"
       candidate_env["SPECDRIVE_MEDIA_PROFILE"] = "static-desktop-non-touch"
       candidate_env["SPECDRIVE_STORAGE_PROFILE"] = "session-origin"
@@ -139,13 +139,14 @@ begin
       result[:phases][:sync_xhr_regression] = run(output, "sync-xhr-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/sync_xhr_test.rb", __dir__)])
       result[:phases][:forms_regression] = run(output, "forms-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/forms_test.rb", __dir__), "--name", "/test_focus_aware_element_enter_submits_form_and_honors_cancel|test_tab_waits_for_editor_frame_handlers_without_faking_consumption|test_editor_checkpoint_waits_for_real_input_request_and_tab_handler|test_editor_tab_waits_for_rendered_listbox_to_finish_initializing|test_editor_tab_does_not_wait_indefinitely_for_unselected_listbox/"])
       result[:phases][:import_timing_regression] = run(output, "import-timing-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/assets_test.rb", __dir__), "--name", "test_computed_import_task_boundary_preserves_prior_initialization"])
+      result[:phases][:range_geometry_regression] = run(output, "range-geometry-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/logical_dom_test.rb", __dir__), "--name", "/test_.*range_geometry|test_logical_caret_geometry/"])
       result[:phases][:snapshot_regression] = run(output, "snapshot-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/snapshot_screenshot_test.rb", __dir__)], env: {"SPECDRIVE_SCREENSHOT_CHROME"=>"/usr/bin/google-chrome"})
       save.call
       candidate_env["SPECDRIVE_DOCUMENT_PRELOAD_PROFILE"] = "push-fixture-cdp"
       candidate_env["SPECDRIVE_SCREENSHOT_PROFILE"] = "snapshot-chromium"
       candidate_env["SPECDRIVE_SCREENSHOT_CHROME"] = "/usr/bin/google-chrome"
       candidate_env["SPECDRIVE_DOM_PROFILE"] = "logical-element-scroll-smooth-intent"
-      result[:candidate] = "SpecDrive compatible; asset bundle; explicit direct-eval warning allowance; patched upstream pin; real same-process Rails Action Cable async adapter; logical intersection/manual resize observers; FACE proxy, focus-aware activation, empty range geometry and static non-touch desktop media (browser display mode; no installed PWA); logical element/window offsets and smooth scroll intent (no layout/animation); synthetic text clipboard (no OS clipboard or default paste); worker-local origin storage across document navigation (no cross-window storage events)"
+      result[:candidate] = "SpecDrive compatible; asset bundle; explicit direct-eval warning allowance; patched upstream pin; real same-process Rails Action Cable async adapter; logical intersection/manual resize observers; FACE proxy, focus-aware activation, experimental logical caret geometry (synthetic text plane, not layout) and static non-touch desktop media (browser display mode; no installed PWA); logical element/window offsets and smooth scroll intent (no layout/animation); synthetic text clipboard (no OS clipboard or default paste); worker-local origin storage across document navigation (no cross-window storage events)"
     end
     if app == "writebook"
       candidate_env["SPECDRIVE_DOM_PROFILE"] = "fullscreen-detection-dialogs-scroll-intent-native-form"
@@ -161,8 +162,8 @@ begin
       trace_hook = "\nrequire #{probe.inspect}\nApplicationSystemTestCase.prepend(SpecdriveCampfireMentionTrace)\n"
       arms = [
         ["chrome", original, baseline_env],
-        ["specdrive", patched, candidate_env],
-        ["geometry-control", patched, candidate_env.merge("SPECDRIVE_MENTION_GEOMETRY_CONTROL" => "1")]
+        ["empty-layout", patched, candidate_env.merge("SPECDRIVE_RANGE_GEOMETRY" => "empty-layout")],
+        ["logical-caret", patched, candidate_env]
       ]
       arms.each do |label, driver_helper, driver_env|
         FileUtils.rm_rf("storage")
@@ -186,6 +187,8 @@ begin
     "selenium_baseline_failed"
   elsif !passed?(b)
     "specdrive_failed"
+  elsif app == "campfire" && repair_pin && !passed?(result[:phases][:range_geometry_regression])
+    "range_geometry_regression_failed"
   elsif a[:summary] != b[:summary]
     "counts_differ"
   else
