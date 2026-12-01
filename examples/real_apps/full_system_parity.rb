@@ -159,13 +159,24 @@ begin
       trace_command = ["bin/rails", "test", "test/system/composer_test.rb", "--name",
         "/test_mentioning_a_user_with_@_inserts_a_mention_attachment|test_editing_a_message_with_a_mention_keeps_the_mention/", "--seed", "12345", "--verbose"]
       trace_hook = "\nrequire #{probe.inspect}\nApplicationSystemTestCase.prepend(SpecdriveCampfireMentionTrace)\n"
-      [["chrome", original, baseline_env], ["specdrive", patched, candidate_env]].each do |label, driver_helper, driver_env|
+      arms = [
+        ["chrome", original, baseline_env],
+        ["specdrive", patched, candidate_env],
+        ["geometry-control", patched, candidate_env.merge("SPECDRIVE_MENTION_GEOMETRY_CONTROL" => "1")]
+      ]
+      arms.each do |label, driver_helper, driver_env|
         FileUtils.rm_rf("storage")
         FileUtils.cp_r(snapshot,"storage")
         abort "Diagnostic DB restore mismatch" unless Digest::SHA256.file(db).hexdigest == Digest::SHA256.file(File.join(snapshot,"db/test.sqlite3")).hexdigest
         File.binwrite(helper, driver_helper + trace_hook)
+        watchdog = File.join(output, "editing-watchdog-#{label}.jsonl")
         result[:phases][:"mention_trace_#{label}"] = run(output, "mention-trace-#{label}", trace_command,
-          env: driver_env.merge("SPECDRIVE_MENTION_TRACE" => File.join(output, "mention-trace-#{label}.jsonl")))
+          env: driver_env.merge("SPECDRIVE_MENTION_TRACE" => File.join(output, "mention-trace-#{label}.jsonl"),
+            "SPECDRIVE_EDITING_WATCHDOG_FILE" => watchdog))
+        if File.file?(watchdog)
+          puts "EDITING_WATCHDOG #{label}:"
+          puts File.readlines(watchdog).last(80)
+        end
         save.call
       end
     end

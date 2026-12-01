@@ -77,7 +77,7 @@ Capybara.register_driver(:editing_chrome_lab) do |rack_app|
   %w[--headless=new --no-sandbox --disable-dev-shm-usage].each { |flag| options.add_argument(flag) }
   Capybara::Selenium::Driver.new(rack_app, browser: :chrome, options: options)
 end
-%w[jsdom jsdom31].each do |engine|
+%w[jsdom jsdom31 happy-dom].each do |engine|
   Capybara.register_driver(:"editing_#{engine}_lab") do |rack_app|
     Specdrive::CapybaraAdapter::Driver.new(rack_app, engine: engine,
       interaction_profile: "focus-aware", range_geometry: "empty-layout")
@@ -92,7 +92,7 @@ results = {}
 # Prevent Puma from loading the reference app config/puma.rb for this synthetic Rack fixture.
 workspace = Dir.mktmpdir("specdrive-editing-lab-")
 Dir.chdir(workspace)
-%i[editing_chrome_lab editing_jsdom_lab editing_jsdom31_lab].each do |driver|
+[:editing_chrome_lab, :editing_jsdom_lab, :editing_jsdom31_lab, :"editing_happy-dom_lab"].each do |driver|
   results[driver] = {}
   [false, true].each do |force|
     page = nil

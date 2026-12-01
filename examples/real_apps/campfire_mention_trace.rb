@@ -53,8 +53,28 @@ module SpecdriveCampfireMentionTrace
     })()
   JS
 
+  # Deliberately artificial positive rectangle: a causal control, not layout emulation.
+  GEOMETRY_CONTROL = <<~JS
+    (() => {
+      const original = Range.prototype.getBoundingClientRect;
+      const root = document.querySelector("#composer lexxy-editor .lexxy-editor__content");
+      if (!root || typeof original !== "function") throw new Error("Geometry control requires an editor and Range");
+      Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+        configurable: true, writable: true,
+        value: function() {
+          const rect = original.call(this);
+          if (this.collapsed && root.contains(this.startContainer) && rect.width === 0 && rect.height === 0) {
+            return new DOMRect(100, 100, 0, 17);
+          }
+          return rect;
+        }
+      });
+    })()
+  JS
+
   def type_in_composer(text)
     return super unless text.include?("@")
+    page.execute_script(GEOMETRY_CONTROL) if ENV["SPECDRIVE_MENTION_GEOMETRY_CONTROL"] == "1"
     mention_trace_install
     begin
       super

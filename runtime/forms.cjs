@@ -104,6 +104,14 @@ async function waitForEditingListbox(win, node) {
     if (ready()) finish();
   });
 }
+// Diagnostic-only host-side phase markers survive a blocked browser IPC call.
+function editingWatchdog(phase) {
+  const path = process.env.SPECDRIVE_EDITING_WATCHDOG_FILE;
+  if (!path) return;
+  try {
+    require("node:fs").appendFileSync(path, JSON.stringify({pid:process.pid, time:Date.now(), phase}) + "\n");
+  } catch (_) { /* Diagnostics must not change editing behavior. */ }
+}
 async function sendEditingKeys(win, node, keys, realClock, checkpoint) {
   if (!realClock) throw new Error("UNSUPPORTED_EDITOR_VIRTUAL_CLOCK");
   const special = new Set(["Enter", "Tab", "ArrowUp", "Escape"]);
@@ -131,7 +139,10 @@ async function sendEditingKeys(win, node, keys, realClock, checkpoint) {
     }));
   };
   // Let the engine's queued selectionchange event reach the editor.
+  const traceTab = keys.some(item => item.kind === "special" && item.value === "Tab");
+  if (traceTab) editingWatchdog("tab.initial_turn.begin");
   await new Promise(resolve => win.setTimeout(resolve, 0));
+  if (traceTab) editingWatchdog("tab.initial_turn.end");
   for (const item of keys) {
     for (const key of item.kind === "text" ? Array.from(item.value) : [item.value]) {
       if (!node.isConnected || win.document.activeElement !== node) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
@@ -140,17 +151,28 @@ async function sendEditingKeys(win, node, keys, realClock, checkpoint) {
       // frame and its promise continuations a chance to run before Tab.
       if (item.kind === "special" && key === "Tab") {
         if (checkpoint) {
+          editingWatchdog("tab.pre_checkpoint.begin");
           await checkpoint();
+          editingWatchdog("tab.pre_checkpoint.end");
+          editingWatchdog("tab.listbox.begin");
           await waitForEditingListbox(win, node);
+          editingWatchdog("tab.listbox.end");
         }
+        editingWatchdog("tab.animation_frame.begin");
         await new Promise(resolve => win.requestAnimationFrame(resolve));
+        editingWatchdog("tab.animation_frame.end");
+        editingWatchdog("tab.pre_dispatch_turn.begin");
         await new Promise(resolve => win.setTimeout(resolve, 0));
+        editingWatchdog("tab.pre_dispatch_turn.end");
         if (!node.isConnected || win.document.activeElement !== node) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
       }
       const control = item.kind === "chord";
       if (control) keyboard("keydown", "Control", true);
       try {
-        if (keyboard("keydown", key, control) && !control) {
+        if (key === "Tab") editingWatchdog("tab.keydown.begin");
+        const defaultAllowed = keyboard("keydown", key, control);
+        if (key === "Tab") editingWatchdog(defaultAllowed ? "tab.keydown.end.default_allowed" : "tab.keydown.end.cancelled");
+        if (defaultAllowed && !control) {
           // On an empty editing host there is no previous line to move to.
           // The keydown still reaches application handlers; no synthetic edit is made.
           if (key === "ArrowUp" && node.textContent === "" &&
@@ -182,14 +204,22 @@ async function sendEditingKeys(win, node, keys, realClock, checkpoint) {
           }
         }
       } finally {
+        if (key === "Tab") editingWatchdog("tab.keyup.begin");
         keyboard("keyup", key, control);
+        if (key === "Tab") editingWatchdog("tab.keyup.end");
         if (control) keyboard("keyup", "Control");
       }
       // Drain a normal event-loop turn, including queued selectionchange, rather than dispatching a fabricated event.
+      if (key === "Tab") editingWatchdog("tab.post_dispatch_turn.begin");
       await new Promise(resolve => win.setTimeout(resolve, 0));
+      if (key === "Tab") editingWatchdog("tab.post_dispatch_turn.end");
       // A real request triggered by input may populate or filter the editor menu.
       // The bridge owns the deadline; never retry an already dispatched key.
-      if (checkpoint) await checkpoint();
+      if (checkpoint) {
+        if (key === "Tab") editingWatchdog("tab.post_checkpoint.begin");
+        await checkpoint();
+        if (key === "Tab") editingWatchdog("tab.post_checkpoint.end");
+      }
     }
   }
   return true;

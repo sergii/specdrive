@@ -26,3 +26,11 @@ No application-specific driver logic, test rewrites or Chromium fallback in the 
 - Both JSDOM versions preserved text and caret prefix with native-decision and forced-marker arms; the next key produced Hey @Jas!. This does not prove Lexxy compatibility.
 - Original suite: Chrome 30/30 (221 assertions), SpecDrive 28/30 (212 assertions, two Timeout::Error exceptions at pick_mention's Tab).
 - Follow-up: run the synthetic fixture outside the upstream working directory after database setup; run the two unchanged original mention tests separately with passive DOM/event traces in each engine, keeping the existing full-suite gate unchanged. Diagnostic traces can perturb timing and must not be used as proof of parity.
+
+## Follow-up causal controls
+Run 46726574798 confirmed all six synthetic fixture arms completed, with text and caret prefix preserved. Chrome full suite 30/30, SpecDrive 28/30; isolated mention tests Chrome 2/2, SpecDrive 0/2. After Tab even the candidate diagnostic IPC call timed out. Zero range geometry is a measured difference, not established causality.
+
+- Add Happy DOM to the synthetic fixture matrix; an unsupported engine/profile is an explicit failed experiment, not a compatibility claim.
+- Add a separate isolated candidate arm that substitutes a constant positive rectangle only for collapsed, zero-geometry ranges inside the composer. This is deliberately artificial and tests the marker/geometry branch; it is not a layout engine or a production fix.
+- Record host-side Tab phase boundaries (checkpoint, listbox, animation frame, keydown, keyup, post-dispatch) in a JSONL file independent of browser IPC. The last persisted phase can distinguish a blocked handler from a blocked asynchronous wait; it is not a CPU stack profile.
+- The original full suite keeps its previous settings and gate. Neither control is used to claim Campfire parity.
