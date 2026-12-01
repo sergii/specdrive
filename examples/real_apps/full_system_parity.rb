@@ -57,14 +57,14 @@ def passed?(p)
   p && p[:exit_code] == 0 && s && s["runs"] > 0 && s["assertions"] > 0 && s.values_at("failures","errors","skips") == [0,0,0]
 end
 begin
+  result[:phases][:setup] = run(output,"setup",["bin/rails","db:setup"])
+  save.call
+  abort "Database setup failed" unless result[:phases][:setup][:exit_code] == 0
   if app == "campfire" && repair_pin
     lab = File.expand_path("campfire_editing_diagnostics.rb", __dir__)
     result[:phases][:editing_diagnostics] = run(output, "editing-diagnostics", ["ruby", lab, File.join(output, "editing-diagnostics.json")])
     save.call
   end
-  result[:phases][:setup] = run(output,"setup",["bin/rails","db:setup"])
-  save.call
-  abort "Database setup failed" unless result[:phases][:setup][:exit_code] == 0
   if app == "campfire"
     result[:phases][:importmap_diagnostics] = run(output, "importmap-diagnostics", ["bin/rails", "runner", File.expand_path("campfire_importmap_diagnostics.rb", __dir__)])
     save.call
@@ -153,6 +153,22 @@ begin
       result[:candidate] = "SpecDrive compatible; asset bundle; experimental fullscreen detection, logical dialogs, scroll intent, explicit non-Turbo native form navigation and document-scoped Blob URLs (no image decoding); existing FACE proxy and real loopback Rails Action Cable async adapter"
     end
     result[:phases][:specdrive] = run(output,"specdrive",command,env: candidate_env)
+    if app == "campfire" && repair_pin
+      # Diagnostic runs are separate from the untouched full-suite parity gate.
+      probe = File.expand_path("campfire_mention_trace.rb", __dir__)
+      trace_command = ["bin/rails", "test", "test/system/composer_test.rb", "--name",
+        "/test_mentioning_a_user_with_@_inserts_a_mention_attachment|test_editing_a_message_with_a_mention_keeps_the_mention/", "--seed", "12345", "--verbose"]
+      trace_hook = "\nrequire #{probe.inspect}\nApplicationSystemTestCase.prepend(SpecdriveCampfireMentionTrace)\n"
+      [["chrome", original, baseline_env], ["specdrive", patched, candidate_env]].each do |label, driver_helper, driver_env|
+        FileUtils.rm_rf("storage")
+        FileUtils.cp_r(snapshot,"storage")
+        abort "Diagnostic DB restore mismatch" unless Digest::SHA256.file(db).hexdigest == Digest::SHA256.file(File.join(snapshot,"db/test.sqlite3")).hexdigest
+        File.binwrite(helper, driver_helper + trace_hook)
+        result[:phases][:"mention_trace_#{label}"] = run(output, "mention-trace-#{label}", trace_command,
+          env: driver_env.merge("SPECDRIVE_MENTION_TRACE" => File.join(output, "mention-trace-#{label}.jsonl")))
+        save.call
+      end
+    end
   end
   a,b = result[:phases].values_at(:selenium,:specdrive)
   result[:status] = if !passed?(a)

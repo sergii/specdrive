@@ -1,10 +1,11 @@
 # Standalone browser/DOM comparison; never patches the reference application.
 require "json"
+require "tmpdir"
 require "capybara"
 require "selenium-webdriver"
 require "domstride/capybara"
 
-output = ARGV.fetch(0)
+output = File.expand_path(ARGV.fetch(0))
 html = <<~HTML
   <!doctype html><html><head><meta charset="utf-8"></head><body>
   <div id="editor" contenteditable="true" style="font: 16px sans-serif; margin: 30px; width: 400px; min-height: 30px"></div>
@@ -88,6 +89,9 @@ def json_eval(page, expression)
 end
 
 results = {}
+# Prevent Puma from loading the reference app config/puma.rb for this synthetic Rack fixture.
+workspace = Dir.mktmpdir("specdrive-editing-lab-")
+Dir.chdir(workspace)
 %i[editing_chrome_lab editing_jsdom_lab editing_jsdom31_lab].each do |driver|
   results[driver] = {}
   [false, true].each do |force|

@@ -20,3 +20,9 @@ Run the same fixture through real Chrome, jsdom 26 and jsdom 31. Compare native 
 6. Any logical geometry model must be explicitly bounded, opt-in and tested against Chrome. Do not fabricate selection, menu readiness or successful key handling.
 
 No application-specific driver logic, test rewrites or Chromium fallback in the candidate.
+
+## Run 46721337804 findings
+- Chrome synthetic fixture was blocked by Puma loading the upstream configuration before database setup (missing memberships table); this is not a browser editing failure.
+- Both JSDOM versions preserved text and caret prefix with native-decision and forced-marker arms; the next key produced Hey @Jas!. This does not prove Lexxy compatibility.
+- Original suite: Chrome 30/30 (221 assertions), SpecDrive 28/30 (212 assertions, two Timeout::Error exceptions at pick_mention's Tab).
+- Follow-up: run the synthetic fixture outside the upstream working directory after database setup; run the two unchanged original mention tests separately with passive DOM/event traces in each engine, keeping the existing full-suite gate unchanged. Diagnostic traces can perturb timing and must not be used as proof of parity.
