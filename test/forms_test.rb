@@ -149,6 +149,44 @@ class FormsTest < Minitest::Test
     page&.driver&.quit
   end
 
+  def test_editor_tab_waits_for_rendered_listbox_to_finish_initializing
+    skip "Focus-aware profile requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
+    Capybara.register_driver(:specdrive_editor_listbox_test) do |app|
+      Specdrive::CapybaraAdapter::Driver.new(app, interaction_profile: "focus-aware", editor_checkpoint: "rack-requests")
+    end
+    html = <<~HTML
+      <section><div id="editor" contenteditable="true"></div><ul role="listbox" id="menu"><li role="option" id="item">Suggestion</li></ul></section>
+      <output id="result"></output>
+      <script>
+        const editor = document.getElementById("editor");
+        const item = document.getElementById("item");
+        let presses = 0;
+        editor.addEventListener("keydown", event => {
+          if (event.key === "Tab") document.getElementById("result").textContent = String(++presses);
+        });
+        window.initializeMenu = () => setTimeout(() => {
+          item.setAttribute("aria-selected", "");
+          requestAnimationFrame(() => {
+            editor.addEventListener("keydown", event => {
+              if (event.key === "Tab") event.preventDefault();
+            }, {once:true});
+          });
+        }, 100);
+      </script>
+    HTML
+    page = Capybara::Session.new(:specdrive_editor_listbox_test, ->(_) { [200, {"content-type"=>"text/html"}, [html]] })
+    page.visit("/")
+    editor = page.find(:css, "#editor")
+    editor.click
+    page.execute_script("window.initializeMenu();")
+    editor.send_keys(:tab)
+    assert_equal "1", page.find(:css, "#result").text
+    assert_raises(Capybara::NotSupportedByDriverError) { editor.send_keys(:tab) }
+    assert_equal "2", page.find(:css, "#result").text
+  ensure
+    page&.driver&.quit
+  end
+
   def test_focus_aware_editor_typing_and_cancelable_keyboard_actions
     skip "Focus-aware profile requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
     Capybara.register_driver(:specdrive_editing_test) { |app| Specdrive::CapybaraAdapter::Driver.new(app, interaction_profile: "focus-aware") }

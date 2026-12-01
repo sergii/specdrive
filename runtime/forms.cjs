@@ -59,6 +59,34 @@ function editingState(win, node) {
     }))
   };
 }
+// A listbox may be rendered before its initial selection and keyboard listener
+// are ready. Observe only a nearby, unambiguous listbox; never select an item,
+// call application internals, or retry a key that has already been dispatched.
+function pendingEditingListbox(win, node) {
+  for (let root = node.parentElement, depth = 0; root && root !== win.document.body && depth < 5; root = root.parentElement, depth++) {
+    if (Array.from(root.querySelectorAll('[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]')).some(el => el !== node && !node.contains(el))) return null;
+    const boxes = Array.from(root.querySelectorAll('[role="listbox"]')).filter(box =>
+      !box.closest('[hidden],[aria-hidden="true"]') && win.getComputedStyle(box).display !== "none" &&
+      win.getComputedStyle(box).visibility !== "hidden" && box.querySelector('[role="option"]'));
+    if (boxes.length > 1) return null;
+    if (boxes.length === 1) {
+      const box = boxes[0];
+      const active = node.getAttribute("aria-activedescendant");
+      if (box.querySelector('[role="option"][aria-selected="true"],[role="option"][aria-selected=""]') ||
+          (active && box.contains(win.document.getElementById(active)))) return null;
+      return box;
+    }
+  }
+  return null;
+}
+async function waitForEditingListbox(win, node, checkpoint) {
+  const deadline = win.performance.now() + 300;
+  while (pendingEditingListbox(win, node) && win.performance.now() < deadline) {
+    if (!node.isConnected || win.document.activeElement !== node) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
+    await new Promise(resolve => win.setTimeout(resolve, 10));
+    await checkpoint();
+  }
+}
 async function sendEditingKeys(win, node, keys, realClock, checkpoint) {
   if (!realClock) throw new Error("UNSUPPORTED_EDITOR_VIRTUAL_CLOCK");
   const special = new Set(["Enter", "Tab", "ArrowUp", "Escape"]);
@@ -94,7 +122,10 @@ async function sendEditingKeys(win, node, keys, realClock, checkpoint) {
       // installing keyboard handlers in a rendering callback. Give the real
       // frame and its promise continuations a chance to run before Tab.
       if (item.kind === "special" && key === "Tab") {
-        if (checkpoint) await checkpoint();
+        if (checkpoint) {
+          await checkpoint();
+          await waitForEditingListbox(win, node, checkpoint);
+        }
         await new Promise(resolve => win.requestAnimationFrame(resolve));
         await new Promise(resolve => win.setTimeout(resolve, 0));
         if (!node.isConnected || win.document.activeElement !== node) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
