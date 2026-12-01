@@ -108,6 +108,18 @@ module Specdrive
         @worker.recording_step = sequence if @worker
       end
 
+      # Explicit visual evidence from a detached DOM snapshot, not a live browser.
+      def save_screenshot(path, **options)
+        return super unless @settings[:screenshot_profile] == "snapshot-chromium"
+        raise ::Capybara::NotSupportedByDriverError, "Unsupported screenshot options" unless (options.keys - [:full]).empty? && [nil, true, false].include?(options[:full])
+        result = command("snapshot_screenshot", full: options[:full] == true)
+        bytes = Base64.strict_decode64(result.fetch("png"))
+        raise Specdrive::Error, "Invalid PNG evidence" unless bytes.start_with?("\x89PNG\r\n\x1a\n".b)
+        File.binwrite(path, bytes)
+        File.write("#{path}.snapshot.json", JSON.pretty_generate(result.reject { |key, _| key == "png" }))
+        path
+      end
+
       def browser
         raise ::Capybara::NotSupportedByDriverError, "No browser debugging session" unless @settings[:document_preload_profile] == "push-fixture-cdp"
         DocumentPreload.new(self)

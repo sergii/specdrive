@@ -129,6 +129,8 @@ begin
       candidate_env["SPECDRIVE_STORAGE_PROFILE"] = "session-origin"
       candidate_env["SPECDRIVE_XHR_PROFILE"] = "rack-sync-text"
       candidate_env["SPECDRIVE_DOCUMENT_PRELOAD_PROFILE"] = "push-fixture-cdp"
+      candidate_env["SPECDRIVE_SCREENSHOT_PROFILE"] = "snapshot-chromium"
+      candidate_env["SPECDRIVE_SCREENSHOT_CHROME"] = "/usr/bin/google-chrome"
       candidate_env["SPECDRIVE_DOM_PROFILE"] = "logical-element-scroll-smooth-intent"
       result[:candidate] = "SpecDrive compatible; asset bundle; explicit direct-eval warning allowance; patched upstream pin; real same-process Rails Action Cable async adapter; logical intersection/manual resize observers; FACE proxy, focus-aware activation, empty range geometry and static non-touch desktop media (browser display mode; no installed PWA); logical element/window offsets and smooth scroll intent (no layout/animation); synthetic text clipboard (no OS clipboard or default paste); worker-local origin storage across document navigation (no cross-window storage events)"
     end

@@ -113,6 +113,11 @@ module Specdrive
       @settling, @clock, @clock_epoch_ms = settling, clock, Integer(clock_epoch_ms)
       @bundle_cache = bundle_cache
       @bundle_digest = nil
+      @screenshot_profile = settings[:screenshot_profile]
+      raise ArgumentError, "Unknown screenshot profile" unless %w[off snapshot-chromium].include?(@screenshot_profile)
+      if @screenshot_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine) || clock != "real" || !app)
+        raise ArgumentError, "Snapshot screenshot requires Node/jsdom, Rack and a real clock"
+      end
       @document_preload_profile = settings[:document_preload_profile]
       raise ArgumentError, "Unknown document preload profile" unless %w[off push-fixture-cdp].include?(@document_preload_profile)
       if @document_preload_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine) || clock != "real")
@@ -164,7 +169,7 @@ module Specdrive
 
     def mount_html(html, url: "https://example.test/", bridge: false)
       # Only explicitly marked final classic scripts are eligible.
-      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, stylesheet_profile: @stylesheet_profile, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, form_profile: @form_profile, interaction_profile: @interaction_profile, range_geometry: @range_geometry, clipboard_profile: @clipboard_profile, storage_profile: @storage_profile, xhr_profile: @xhr_profile, document_preload_profile: @document_preload_profile, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
+      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, stylesheet_profile: @stylesheet_profile, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, form_profile: @form_profile, interaction_profile: @interaction_profile, range_geometry: @range_geometry, clipboard_profile: @clipboard_profile, storage_profile: @storage_profile, xhr_profile: @xhr_profile, document_preload_profile: @document_preload_profile, screenshot_profile: @screenshot_profile, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
       match = @bundle_cache != "off" && /<script data-domstride-cache="bundle">([^<]*(?:<(?!\/script\b)[^<]*)*)<\/script>\s*<\/body>\s*<\/html>\s*\z/i.match(html)
       return call("mount", html: html, url: url, bridge: bridge, **clock_options) unless match
 
