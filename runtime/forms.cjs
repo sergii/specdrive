@@ -79,13 +79,30 @@ function pendingEditingListbox(win, node) {
   }
   return null;
 }
-async function waitForEditingListbox(win, node, checkpoint) {
-  const deadline = win.performance.now() + 300;
-  while (pendingEditingListbox(win, node) && win.performance.now() < deadline) {
-    if (!node.isConnected || win.document.activeElement !== node) throw new Error("UNSUPPORTED_EDITOR_FOCUS");
-    await new Promise(resolve => win.setTimeout(resolve, 10));
-    await checkpoint();
-  }
+async function waitForEditingListbox(win, node) {
+  const box = pendingEditingListbox(win, node);
+  if (!box) return;
+  // Observe the original menu instead of repeatedly querying computed styles
+  // across the document. Use a host deadline independent of page timers.
+  await new Promise(resolve => {
+    const ready = () => {
+      const active = node.getAttribute("aria-activedescendant");
+      return !node.isConnected || !box.isConnected || win.document.activeElement !== node ||
+        box.hidden || box.getAttribute("aria-hidden") === "true" ||
+        Boolean(box.querySelector('[role="option"][aria-selected="true"],[role="option"][aria-selected=""]')) ||
+        Boolean(active && box.contains(win.document.getElementById(active)));
+    };
+    const finish = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      resolve();
+    };
+    const observer = new win.MutationObserver(() => { if (ready()) finish(); });
+    const timer = setTimeout(finish, 300);
+    observer.observe(box, {subtree:true, childList:true, attributes:true, attributeFilter:["aria-selected","hidden","aria-hidden"]});
+    observer.observe(node, {attributes:true, attributeFilter:["aria-activedescendant"]});
+    if (ready()) finish();
+  });
 }
 async function sendEditingKeys(win, node, keys, realClock, checkpoint) {
   if (!realClock) throw new Error("UNSUPPORTED_EDITOR_VIRTUAL_CLOCK");
@@ -124,7 +141,7 @@ async function sendEditingKeys(win, node, keys, realClock, checkpoint) {
       if (item.kind === "special" && key === "Tab") {
         if (checkpoint) {
           await checkpoint();
-          await waitForEditingListbox(win, node, checkpoint);
+          await waitForEditingListbox(win, node);
         }
         await new Promise(resolve => win.requestAnimationFrame(resolve));
         await new Promise(resolve => win.setTimeout(resolve, 0));

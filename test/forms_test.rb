@@ -187,6 +187,36 @@ class FormsTest < Minitest::Test
     page&.driver&.quit
   end
 
+  def test_editor_tab_does_not_wait_indefinitely_for_unselected_listbox
+    skip "Focus-aware profile requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
+    Capybara.register_driver(:specdrive_editor_unselected_listbox_test) do |app|
+      Specdrive::CapybaraAdapter::Driver.new(app, interaction_profile: "focus-aware", editor_checkpoint: "rack-requests")
+    end
+    html = <<~HTML
+      <section><div id="editor" contenteditable="true"></div><ul role="listbox"><li role="option">Unselected</li></ul></section>
+      <output id="result"></output>
+      <script>
+        const editor = document.getElementById("editor");
+        let presses = 0;
+        editor.addEventListener("keydown", event => {
+          if (event.key === "Tab") document.getElementById("result").textContent = String(++presses);
+        });
+      </script>
+    HTML
+    page = Capybara::Session.new(:specdrive_editor_unselected_listbox_test, ->(_) { [200, {"content-type"=>"text/html"}, [html]] })
+    page.visit("/")
+    editor = page.find(:css, "#editor")
+    editor.click
+    start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    error = assert_raises(Capybara::NotSupportedByDriverError) { editor.send_keys(:tab) }
+    assert_match "UNSUPPORTED_EDITOR_DEFAULT_KEY: Tab", error.message
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - start, :<, 3
+    assert_equal "1", page.find(:css, "#result").text
+    assert_nil page.find(:css, '[role="option"]')["aria-selected"]
+  ensure
+    page&.driver&.quit
+  end
+
   def test_focus_aware_editor_typing_and_cancelable_keyboard_actions
     skip "Focus-aware profile requires Node/jsdom" if ENV["DOMSTRIDE_ENGINE"] == "happy-dom" || ENV["DOMSTRIDE_RUNTIME"] == "bun"
     Capybara.register_driver(:specdrive_editing_test) { |app| Specdrive::CapybaraAdapter::Driver.new(app, interaction_profile: "focus-aware") }
