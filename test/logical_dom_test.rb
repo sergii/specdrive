@@ -304,9 +304,10 @@ class LogicalDOMTest < Minitest::Test
             const locked = document.createRange();
             locked.setStart(editor.lastChild.firstChild, 1);
             locked.collapse(true);
+            const anchorOffsetBeforeBlur = selection.anchorOffset;
             editor.blur();
             return [rect.x,rect.y,rect.width,rect.height,list.length,list.item(0).x,
-              selection.anchorOffset,unchanged,editor.innerHTML===html,
+              anchorOffsetBeforeBlur,unchanged,editor.innerHTML===html,
               textRange.getBoundingClientRect().height,outside.getBoundingClientRect().height,
               locked.getBoundingClientRect().height,range.getBoundingClientRect().height,
               list.item(1)===null];
