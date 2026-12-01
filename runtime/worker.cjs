@@ -213,13 +213,31 @@ function syncRackRequest(url, method, headers, body, bodyEncoding) {
   const id = ++requestId;
   const request = {kind:"request", request_id:id, sync:true, url, method, headers, body, redirect:"follow", body_encoding:bodyEncoding};
   const bytes = Buffer.from(JSON.stringify(request) + "\n");
+  // Inherited pipes can be nonblocking (including on Linux CI). Wait only
+  // for transient readiness, with a single deadline for the entire exchange.
+  const deadline = performance.now() + 10000;
+  const sleeper = new Int32Array(new SharedArrayBuffer(4));
+  const io = operation => {
+    for (;;) {
+      if (performance.now() >= deadline) throw new Error("Sync Rack transport timeout");
+      try { return operation(); }
+      catch (error) {
+        if (!["EAGAIN", "EWOULDBLOCK", "EINTR"].includes(error.code)) throw error;
+        Atomics.wait(sleeper, 0, 0, Math.min(5, Math.max(0, deadline - performance.now())));
+      }
+    }
+  };
   let written = 0;
-  while (written < bytes.length) written += fs.writeSync(1, bytes, written, bytes.length - written);
+  while (written < bytes.length) {
+    const count = io(() => fs.writeSync(1, bytes, written, bytes.length - written));
+    if (!count) throw new Error("Sync Rack request channel closed");
+    written += count;
+  }
   const read = size => {
     const data = Buffer.alloc(size);
     let offset = 0;
     while (offset < size) {
-      const count = fs.readSync(3, data, offset, size - offset, null);
+      const count = io(() => fs.readSync(3, data, offset, size - offset, null));
       if (!count) throw new Error("Sync Rack channel closed");
       offset += count;
     }

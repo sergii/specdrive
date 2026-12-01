@@ -8,15 +8,17 @@ class SyncXHRTest < Minitest::Test
     app = lambda do |env|
       request = Rack::Request.new(env)
       if request.post?
+        # Force the reply pipe to remain empty while the worker awaits Rack.
+        sleep 0.15
         valid = request.cookies["identity"] == "alice" && request.params.dig("message", "body") == "hello"
-        [valid ? 201 : 403, {"content-type" => "text/plain"}, [valid ? "created" : "denied"]]
+        [valid ? 201 : 403, {"content-type" => "text/plain"}, [valid ? "created" + ("x" * 131072) : "denied"]]
       else
         [200, {"content-type" => "text/html", "set-cookie" => "identity=alice; Path=/; HttpOnly"}, ["<p>ready</p>"]]
       end
     end
     Specdrive::Session.open(app: app, xhr_profile: "rack-sync-text") do |page|
       page.visit("/")
-      assert_equal [201, "created", 4], page.evaluate_script(<<~JS)
+      assert_equal [201, "created" + ("x" * 131072), 4], page.evaluate_script(<<~JS)
         (() => {
           // An earlier async request must not prevent a serialized sync request.
           window.priorRequest = fetch("/prior").then(response => response.status);
