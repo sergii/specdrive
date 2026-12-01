@@ -1,6 +1,7 @@
 require_relative "namespace"
 require "capybara"
 require "base64"
+require "securerandom"
 require "mini_mime"
 require_relative "../domstride"
 
@@ -19,10 +20,10 @@ module Specdrive
         case method
         when "Page.addScriptToEvaluateOnNewDocument"
           raise ArgumentError, "Expected source" unless params.keys == [:source] && params[:source].is_a?(String)
-          {"identifier" => @driver.command("preload_add", source: params[:source])}
+          {"identifier" => @driver.add_document_preload(params[:source])}
         when "Page.removeScriptToEvaluateOnNewDocument"
           raise ArgumentError, "Expected identifier" unless params.keys == [:identifier] && params[:identifier].is_a?(String)
-          @driver.command("preload_remove", identifier: params[:identifier])
+          @driver.remove_document_preload(params[:identifier])
           {}
         else
           raise ::Capybara::NotSupportedByDriverError, "Unsupported document preload command: #{method}"
@@ -34,6 +35,7 @@ module Specdrive
       def initialize(app, performance_profile: nil, reuse_worker: nil, **options)
         @app = app
         @generation = 0
+        @document_preloads = {}
         @settings = Configuration.resolve(performance_profile: performance_profile, **options)
         name = performance_profile || Configuration.env_value("DOMSTRIDE_PERFORMANCE_PROFILE")
         if name.to_s == "deterministic" && @settings[:clock] == "virtual"
@@ -87,11 +89,14 @@ module Specdrive
           # silently replace the active document in the middle of a test.
           raise Specdrive::Error, "Reset the active session before starting recording" if @mounted
           pending_step = @recording_step
-          quit
+          close_worker
           @recording_step = pending_step
         end
         if !@worker
           @worker = Specdrive::Session.new(app: @app, **@settings)
+          @document_preloads.each do |identifier, source|
+            @worker.dom_command("preload_add", identifier: identifier, source: source)
+          end
           @worker.recording_step = @recording_step
           @worker_reusable = reusable
           if reusable && !@exit_cleanup_registered
@@ -118,6 +123,22 @@ module Specdrive
         File.binwrite(path, bytes)
         File.write("#{path}.snapshot.json", JSON.pretty_generate(result.reject { |key, _| key == "png" }))
         path
+      end
+
+      def add_document_preload(source)
+        raise ArgumentError, "Document preload limit exceeded" if source.bytesize > 65536 || @document_preloads.size >= 8
+        identifier = SecureRandom.uuid
+        @worker&.dom_command("preload_add", identifier: identifier, source: source)
+        @document_preloads[identifier] = source
+        identifier
+      end
+
+      def remove_document_preload(identifier)
+        unless @document_preloads.key?(identifier)
+          raise ::Capybara::NotSupportedByDriverError, "UNSUPPORTED_DOCUMENT_PRELOAD_IDENTIFIER"
+        end
+        @worker&.dom_command("preload_remove", identifier: identifier)
+        @document_preloads.delete(identifier)
       end
 
       def browser
@@ -287,11 +308,11 @@ module Specdrive
 
       def reset!
         raise Specdrive::Error, "Cannot reset an inherited live worker after fork" if @worker && Process.pid != @owner_pid
-        return quit unless @worker_reusable
+        return close_worker unless @worker_reusable
         begin
           @worker&.reset_document!
         rescue StandardError
-          quit
+          close_worker
           raise
         ensure
           @mounted = false
@@ -301,6 +322,12 @@ module Specdrive
       end
 
       def quit
+        close_worker
+      ensure
+        @document_preloads.clear
+      end
+
+      def close_worker
         raise Specdrive::Error, "Cannot quit an inherited live worker after fork" if @worker && Process.pid != @owner_pid
         begin
           @worker&.close

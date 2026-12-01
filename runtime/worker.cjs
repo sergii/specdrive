@@ -779,7 +779,6 @@ async function execute(message) {
     window = undefined;
     pageState = undefined;
     navigationStorage.clear();
-    documentPreloads.clear();
     handles.clear();
     identities = new WeakMap();
     bundleEntry = null;
@@ -790,7 +789,8 @@ async function execute(message) {
     if (documentPreloadProfile !== "push-fixture-cdp") throw new Error("UNSUPPORTED_DOCUMENT_PRELOAD");
     if (message.command === "preload_add") {
       if (typeof message.source !== "string" || Buffer.byteLength(message.source) > 65536 || documentPreloads.size >= 8) throw new Error("UNSUPPORTED_DOCUMENT_PRELOAD_LIMIT");
-      const identifier = require("node:crypto").randomUUID();
+      const identifier = message.identifier;
+      if (typeof identifier !== "string" || !/^[a-f0-9-]{36}$/.test(identifier) || documentPreloads.has(identifier)) throw new Error("UNSUPPORTED_DOCUMENT_PRELOAD_IDENTIFIER");
       documentPreloads.set(identifier, message.source);
       return identifier;
     }
