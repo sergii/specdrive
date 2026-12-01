@@ -57,6 +57,11 @@ def passed?(p)
   p && p[:exit_code] == 0 && s && s["runs"] > 0 && s["assertions"] > 0 && s.values_at("failures","errors","skips") == [0,0,0]
 end
 begin
+  if app == "campfire" && repair_pin
+    lab = File.expand_path("campfire_editing_diagnostics.rb", __dir__)
+    result[:phases][:editing_diagnostics] = run(output, "editing-diagnostics", ["ruby", lab, File.join(output, "editing-diagnostics.json")])
+    save.call
+  end
   result[:phases][:setup] = run(output,"setup",["bin/rails","db:setup"])
   save.call
   abort "Database setup failed" unless result[:phases][:setup][:exit_code] == 0
