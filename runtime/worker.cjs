@@ -207,7 +207,8 @@ function rackRequest(url, method, headers = {}, body = null, redirect = "follow"
 // Synchronous Rack request uses a dedicated reply descriptor, never stdin's
 // readline buffer. The Ruby command loop executes the actual authenticated request.
 function syncRackRequest(url, method, headers, body, bodyEncoding) {
-  if (pending.size) throw new Error("UNSUPPORTED_SYNC_XHR_CONCURRENT_REQUEST");
+  // Rack requests are serialized by the Ruby command loop. Async replies may
+  // remain queued on stdin while this dedicated descriptor delivers the sync reply.
   const fs = require("node:fs");
   const id = ++requestId;
   const request = {kind:"request", request_id:id, sync:true, url, method, headers, body, redirect:"follow", body_encoding:bodyEncoding};
@@ -295,9 +296,12 @@ function installSyncXHR(win, state) {
       try {
         r.response = syncRackRequest(r.url,r.method,Object.fromEntries(r.headers),body,encoding);
         if (typeof r.response.websocket_cookie === "string") state.websocketCookie = r.response.websocket_cookie;
-      } catch {
+      } catch (error) {
         r.readyState = 4;
-        throw new win.DOMException("Network error", "NetworkError");
+        // Report bounded transport categories, never request data or server exception text.
+        const code = ["EAGAIN","EBADF","EPIPE","EINTR"].includes(error.code) ? error.code :
+          ["Sync Rack channel closed","Sync response limit exceeded","Sync Rack request failed"].includes(error.message) ? error.message : "unknown";
+        throw new win.DOMException("Network error (Rack sync: " + code + ")", "NetworkError");
       }
       r.readyState = 4;
       this.dispatchEvent(new win.Event("readystatechange"));

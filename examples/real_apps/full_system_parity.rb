@@ -128,6 +128,9 @@ begin
       candidate_env["SPECDRIVE_MEDIA_PROFILE"] = "static-desktop-non-touch"
       candidate_env["SPECDRIVE_STORAGE_PROFILE"] = "session-origin"
       candidate_env["SPECDRIVE_XHR_PROFILE"] = "rack-sync-text"
+      # Exercise the same Rack transport independently of the upstream suite.
+      result[:phases][:sync_xhr_regression] = run(output, "sync-xhr-regression", ["ruby", "-I", File.expand_path("../../lib", __dir__), File.expand_path("../../test/sync_xhr_test.rb", __dir__)])
+      save.call
       candidate_env["SPECDRIVE_DOCUMENT_PRELOAD_PROFILE"] = "push-fixture-cdp"
       candidate_env["SPECDRIVE_SCREENSHOT_PROFILE"] = "snapshot-chromium"
       candidate_env["SPECDRIVE_SCREENSHOT_CHROME"] = "/usr/bin/google-chrome"

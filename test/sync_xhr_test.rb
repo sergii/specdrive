@@ -18,6 +18,8 @@ class SyncXHRTest < Minitest::Test
       page.visit("/")
       assert_equal [201, "created", 4], page.evaluate_script(<<~JS)
         (() => {
+          // An earlier async request must not prevent a serialized sync request.
+          window.priorRequest = fetch("/prior").then(response => response.status);
           const xhr = new XMLHttpRequest();
           xhr.open("POST", "/messages", false);
           const fd = new FormData();
@@ -26,6 +28,7 @@ class SyncXHRTest < Minitest::Test
           return [xhr.status, xhr.responseText, xhr.readyState];
         })()
       JS
+      assert_equal 200, page.evaluate_script("window.priorRequest")
       assert_raises(Specdrive::JavaScriptError) do
         page.evaluate_script('(() => { const x = new XMLHttpRequest(); x.open("GET", "https://external.test/", false); })()')
       end
