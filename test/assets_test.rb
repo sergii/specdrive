@@ -40,6 +40,37 @@ class AssetsTest < Minitest::Test
     end
   end
 
+  def test_computed_import_task_boundary_preserves_prior_initialization
+    app = lambda do |env|
+      case env["PATH_INFO"]
+      when "/"
+        [200, {"content-type" => "text/html"}, [<<~HTML]]
+          <x-ready></x-ready><output id="result"></output>
+          <script type="importmap">{"imports":{"controllers/probe_controller":"/probe.js"}}</script>
+          <script type="module">
+            setTimeout(() => customElements.define("x-ready", class extends HTMLElement {
+              connectedCallback() { this.ready = true; }
+            }), 0);
+            const name = "controllers/probe_controller";
+            import(name).then(m => m.connect());
+          </script>
+        HTML
+      when "/probe.js"
+        [200, {"content-type" => "text/javascript"}, ['export function connect() { document.getElementById("result").textContent = String(document.querySelector("x-ready").ready === true); }']]
+      else
+        [404, {}, []]
+      end
+    end
+    open_assets(app, import_timing: "task-boundary") do |page|
+      page.visit("/")
+      assert page.wait_for_text("#result", "true")
+    end
+    open_assets(app, import_timing: "bundled") do |page|
+      page.visit("/")
+      assert page.wait_for_text("#result", "false")
+    end
+  end
+
   def test_asset_preparse_is_inert_with_either_jsdom_engine
     app = ->(_) { [200, {"content-type" => "text/html"}, [<<~HTML]] }
       <p id="result">Pending</p>

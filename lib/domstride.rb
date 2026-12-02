@@ -31,6 +31,11 @@ module Specdrive
       @settings = settings.freeze
       @assets = settings[:assets]
       @asset_warnings = settings[:asset_warnings]
+      @import_timing = settings[:import_timing]
+      raise ArgumentError, "Unknown import timing profile" unless %w[bundled task-boundary].include?(@import_timing)
+      if @import_timing == "task-boundary" && (@assets != "bundle" || clock != "real")
+        raise ArgumentError, "Import task boundary requires bundled assets and a real clock"
+      end
       @stylesheet_profile = settings[:stylesheet_profile]
       raise ArgumentError, "Unknown stylesheet profile" unless %w[off desktop-linked].include?(@stylesheet_profile)
       if @stylesheet_profile != "off" && (runtime != "node" || engine != "jsdom31" || @assets != "bundle" || settings[:media_profile] != "static-desktop" || !app)
@@ -41,10 +46,25 @@ module Specdrive
       if @observer_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
         raise ArgumentError, "Observer profile requires Node/jsdom"
       end
+      @storage_profile = settings[:storage_profile]
+      raise ArgumentError, "Unknown storage profile" unless %w[off session-origin].include?(@storage_profile)
+      if @storage_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
+        raise ArgumentError, "Navigation storage profile requires Node/jsdom"
+      end
+      @clipboard_profile = settings[:clipboard_profile]
+      raise ArgumentError, "Unknown clipboard profile" unless %w[off synthetic-text].include?(@clipboard_profile)
+      if @clipboard_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
+        raise ArgumentError, "Synthetic text clipboard requires Node/jsdom"
+      end
       @range_geometry = settings[:range_geometry]
-      raise ArgumentError, "Unknown range geometry profile" unless %w[off empty-layout].include?(@range_geometry)
+      raise ArgumentError, "Unknown range geometry profile" unless %w[off empty-layout logical-caret].include?(@range_geometry)
       if @range_geometry != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
-        raise ArgumentError, "Empty range geometry requires Node/jsdom"
+        raise ArgumentError, "Range geometry requires Node/jsdom"
+      end
+      @editor_checkpoint = settings[:editor_checkpoint]
+      raise ArgumentError, "Unknown editor checkpoint" unless %w[off rack-requests].include?(@editor_checkpoint)
+      if @editor_checkpoint == "rack-requests" && (settings[:interaction_profile] != "focus-aware" || clock != "real" || !app)
+        raise ArgumentError, "Editor checkpoint requires focus-aware interaction, real clock and Rack"
       end
       @interaction_profile = settings[:interaction_profile]
       raise ArgumentError, "Unknown interaction profile" unless %w[off focus-aware].include?(@interaction_profile)
@@ -57,12 +77,12 @@ module Specdrive
         raise ArgumentError, "FACE profile requires Node/jsdom"
       end
       @dom_profile = settings[:dom_profile]
-      raise ArgumentError, "Unknown DOM profile" unless %w[off logical logical-element-scroll fullscreen-detection fullscreen-detection-dialogs fullscreen-detection-dialogs-scroll-intent fullscreen-detection-dialogs-scroll-intent-native-form].include?(@dom_profile)
+      raise ArgumentError, "Unknown DOM profile" unless %w[off logical logical-element-scroll logical-element-scroll-smooth-intent fullscreen-detection fullscreen-detection-dialogs fullscreen-detection-dialogs-scroll-intent fullscreen-detection-dialogs-scroll-intent-native-form].include?(@dom_profile)
       if @dom_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
         raise ArgumentError, "Logical DOM profile requires Node/jsdom"
       end
       @media_profile = settings[:media_profile]
-      raise ArgumentError, "Unknown media profile" unless %w[off static-desktop].include?(@media_profile)
+      raise ArgumentError, "Unknown media profile" unless %w[off static-desktop static-desktop-non-touch].include?(@media_profile)
       if @media_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine))
         raise ArgumentError, "Static media profile requires Node/jsdom"
       end
@@ -103,7 +123,29 @@ module Specdrive
       @settling, @clock, @clock_epoch_ms = settling, clock, Integer(clock_epoch_ms)
       @bundle_cache = bundle_cache
       @bundle_digest = nil
-      @input, @output, @wait = Open3.popen2(runtime, Runtime.worker_path, engine)
+      @screenshot_profile = settings[:screenshot_profile]
+      raise ArgumentError, "Unknown screenshot profile" unless %w[off snapshot-chromium].include?(@screenshot_profile)
+      if @screenshot_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine) || clock != "real" || !app)
+        raise ArgumentError, "Snapshot screenshot requires Node/jsdom, Rack and a real clock"
+      end
+      @document_preload_profile = settings[:document_preload_profile]
+      raise ArgumentError, "Unknown document preload profile" unless %w[off push-fixture-cdp].include?(@document_preload_profile)
+      if @document_preload_profile != "off" && (runtime != "node" || !%w[jsdom jsdom31].include?(engine) || clock != "real")
+        raise ArgumentError, "Document preload requires Node/jsdom and a real clock"
+      end
+      @xhr_profile = settings[:xhr_profile]
+      raise ArgumentError, "Unknown XHR profile" unless %w[off rack-sync-text].include?(@xhr_profile)
+      if @xhr_profile == "rack-sync-text"
+        raise ArgumentError, "Sync XHR requires Node/jsdom, a real clock and Rack" unless runtime == "node" && %w[jsdom jsdom31].include?(engine) && clock == "real" && app
+        reader, @sync_reply = IO.pipe
+        begin
+          @input, @output, @wait = Open3.popen2(runtime, Runtime.worker_path, engine, @document_preload_profile, 3 => reader)
+        ensure
+          reader.close
+        end
+      else
+        @input, @output, @wait = Open3.popen2(runtime, Runtime.worker_path, engine, @document_preload_profile)
+      end
       @mutex = Mutex.new
       @sequence = 0
       @app = app
@@ -137,7 +179,7 @@ module Specdrive
 
     def mount_html(html, url: "https://example.test/", bridge: false)
       # Only explicitly marked final classic scripts are eligible.
-      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, stylesheet_profile: @stylesheet_profile, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, form_profile: @form_profile, interaction_profile: @interaction_profile, range_geometry: @range_geometry, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
+      clock_options = { clock: @clock, clock_epoch_ms: @clock_epoch_ms, assets: @assets, asset_warnings: @asset_warnings, import_timing: @import_timing, stylesheet_profile: @stylesheet_profile, media_profile: @media_profile, dom_profile: @dom_profile, observer_profile: @observer_profile, form_profile: @form_profile, interaction_profile: @interaction_profile, editor_checkpoint: @editor_checkpoint, range_geometry: @range_geometry, clipboard_profile: @clipboard_profile, storage_profile: @storage_profile, xhr_profile: @xhr_profile, document_preload_profile: @document_preload_profile, screenshot_profile: @screenshot_profile, websocket_url: @websocket_url, websocket_path_mode: @websocket_path_mode, websocket_auth: !@websocket_cookie_names.empty?, websocket_cookie: websocket_cookie_header }
       match = @bundle_cache != "off" && /<script data-domstride-cache="bundle">([^<]*(?:<(?!\/script\b)[^<]*)*)<\/script>\s*<\/body>\s*<\/html>\s*\z/i.match(html)
       return call("mount", html: html, url: url, bridge: bridge, **clock_options) unless match
 
@@ -299,6 +341,7 @@ module Specdrive
 
     def close
       @mutex.synchronize do
+        @sync_reply&.close unless @sync_reply&.closed?
         @input.close unless @input.closed?
         @output.close unless @output.closed?
         @wait.join(2) || (Process.kill("KILL", @wait.pid) rescue nil)
@@ -449,9 +492,21 @@ module Specdrive
             break reply unless reply["kind"] == "request"
             begin
               result = request_app(reply)
-              write_message(kind: "response", request_id: reply["request_id"], ok: true, **result)
+              response_message = {kind: "response", request_id: reply["request_id"], ok: true, **result}
             rescue StandardError => e
-              write_message(kind: "response", request_id: reply["request_id"], ok: false, error: e.message)
+              response_message = {kind: "response", request_id: reply["request_id"], ok: false, error: e.message}
+            end
+            if reply["sync"] == true
+              raise Error, "Sync XHR channel disabled" unless @sync_reply
+              payload = JSON.generate(response_message)
+              if payload.bytesize > 16 * 1024 * 1024
+                payload = JSON.generate(kind: "response", request_id: reply["request_id"], ok: false, error: "Sync response limit exceeded")
+              end
+              @sync_reply.write([payload.bytesize].pack("N"))
+              @sync_reply.write(payload)
+              @sync_reply.flush
+            else
+              write_message(response_message)
             end
           end
         end

@@ -197,12 +197,53 @@ function installEmptyRangeGeometry(win) {
   });
 }
 
+// Opt-in synthetic caret coordinates in a logical text plane, not viewport layout.
+// Preserve native geometry, noncollapsed ranges and non-editing ranges.
+// No application-specific selectors, events, or DOM mutation.
+function installLogicalCaretGeometry(win) {
+  installEmptyRangeGeometry(win);
+  const proto = win.Range.prototype;
+  const original = proto.getBoundingClientRect;
+  const originalList = proto.getClientRects;
+  function caretRect(range) {
+    const native = original.call(range); // Preserve native receiver validation.
+    if (native.width !== 0 || native.height !== 0 || native.x !== 0 || native.y !== 0 || !range.collapsed) return null;
+    const host = win.document.activeElement;
+    if (!host?.isConnected || !host.matches('[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]')) return null;
+    const start = range.startContainer;
+    if (!host.contains(start)) return null;
+    const element = start.nodeType === win.Node.ELEMENT_NODE ? start : start.parentElement;
+    if (!element || element.closest('[contenteditable="false"],[hidden],[inert]')) return null;
+    for (let node = element; node; node = node.parentElement) {
+      const style = win.getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return null;
+    }
+    // Range.toString() represents logical text, not rendered line wrapping.
+    const prefix = win.document.createRange();
+    prefix.selectNodeContents(host);
+    prefix.setEnd(start, range.startOffset);
+    const lines = prefix.toString().split("\n");
+    const column = Array.from(lines[lines.length - 1]).length;
+    return new win.DOMRect(1 + 8 * column, 1 + 16 * (lines.length - 1), 0, 16);
+  }
+  Object.defineProperties(proto, {
+    getBoundingClientRect: { configurable:true, writable:true, value:function() {
+      return caretRect(this) || original.call(this);
+    }},
+    getClientRects: { configurable:true, writable:true, value:function() {
+      const rect = caretRect(this);
+      if (!rect) return originalList.call(this);
+      return Object.freeze({0:rect,length:1,item(index) {return Number(index) === 0 ? rect : null;},*[Symbol.iterator]() {yield rect;}});
+    }}
+  });
+}
+
 function installLogicalDOM(win, state) {
   installVisibility(win);
   installDialogs(win);
   const moveWindow = installScroll(win);
-  installScrollIntent(win, state);
-  if (state.domProfile === "logical-element-scroll") installElementScroll(win, state, moveWindow);
+  installScrollIntent(win, state, { allowSmoothIntent: state.domProfile === "logical-element-scroll-smooth-intent" });
+  if (["logical-element-scroll", "logical-element-scroll-smooth-intent"].includes(state.domProfile)) installElementScroll(win, state, moveWindow);
 }
 // Experimental API-surface compatibility only: no real fullscreen, trusted
 // activation, top-layer behavior, or layout. Requests must not report success.
@@ -229,4 +270,4 @@ function installFullscreenDetection(win) {
     fullscreenEnabled: { configurable: true, get() { return false; } }
   });
 }
-module.exports = { installEmptyRangeGeometry, installLogicalDOM, installFullscreenDetection, installDialogs, installScrollIntent };
+module.exports = { installEmptyRangeGeometry, installLogicalCaretGeometry, installLogicalDOM, installFullscreenDetection, installDialogs, installScrollIntent };

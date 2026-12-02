@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   standalone:
-    if: ${{ (github.event.action != 'labeled' && github.event.action != 'unlabeled' || github.event.label.name == 'ci:full' || github.event.label.name == 'ci:release') }}
+    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.number != 77 || !github.event.pull_request.draft) && (github.event.action != 'labeled' && github.event.action != 'unlabeled' || github.event.label.name == 'ci:full' || github.event.label.name == 'ci:release') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

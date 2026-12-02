@@ -1,6 +1,21 @@
 // Explicit static environment, not a CSS layout or responsive rendering engine.
 const WIDTH = 1200, HEIGHT = 1000;
-function installStaticMedia(win) {
+// Explicit non-touch desktop capability, not a mobile device or UA spoof.
+function installNonTouchDesktop(win) {
+  for (let owner = win; owner; owner = Object.getPrototypeOf(owner)) {
+    for (const key of Object.getOwnPropertyNames(owner)) {
+      if (!/^ontouch(?:start|move|end|cancel)$/.test(key)) continue;
+      const descriptor = Object.getOwnPropertyDescriptor(owner, key);
+      if (!descriptor.configurable || !Reflect.deleteProperty(owner, key)) {
+        throw new Error("UNSUPPORTED_NON_TOUCH_DESKTOP: " + key);
+      }
+    }
+  }
+  if ("ontouchstart" in win || Number(win.navigator.maxTouchPoints || 0) > 0 ||
+      Number(win.navigator.msMaxTouchPoints || 0) > 0) throw new Error("UNSUPPORTED_NON_TOUCH_DESKTOP");
+}
+function installStaticMedia(win, { nonTouch = false } = {}) {
+  if (nonTouch) installNonTouchDesktop(win);
   if (typeof win.matchMedia === "function") throw new Error("Static media profile would override a native implementation");
   const evaluate = query => {
     const text = query.trim().toLowerCase();
@@ -18,6 +33,9 @@ function installStaticMedia(win) {
     if (match) return match[1] === "light";
     match = text.match(/^\(\s*orientation\s*:\s*(portrait|landscape)\s*\)$/);
     if (match) return match[1] === "landscape";
+    // A static desktop browser document is not an installed PWA.
+    match = text.match(/^\(\s*display-mode\s*:\s*(browser|standalone)\s*\)$/);
+    if (match) return match[1] === "browser";
     throw new Error("UNSUPPORTED_MEDIA_QUERY: " + query);
   };
   win.matchMedia = query => {

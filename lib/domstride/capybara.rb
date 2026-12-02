@@ -1,6 +1,7 @@
 require_relative "namespace"
 require "capybara"
 require "base64"
+require "securerandom"
 require "mini_mime"
 require_relative "../domstride"
 
@@ -8,10 +9,33 @@ module Specdrive
   module CapybaraAdapter
     class StaleElement < Specdrive::Error; end
 
+    # Narrow CDP spelling adapter for existing tests that register document fixtures.
+    # This is not a Chrome debugging session or a general CDP implementation.
+    class DocumentPreload
+      def initialize(driver)
+        @driver = driver
+      end
+
+      def execute_cdp(method, **params)
+        case method
+        when "Page.addScriptToEvaluateOnNewDocument"
+          raise ArgumentError, "Expected source" unless params.keys == [:source] && params[:source].is_a?(String)
+          {"identifier" => @driver.add_document_preload(params[:source])}
+        when "Page.removeScriptToEvaluateOnNewDocument"
+          raise ArgumentError, "Expected identifier" unless params.keys == [:identifier] && params[:identifier].is_a?(String)
+          @driver.remove_document_preload(params[:identifier])
+          {}
+        else
+          raise ::Capybara::NotSupportedByDriverError, "Unsupported document preload command: #{method}"
+        end
+      end
+    end
+
     class Driver < ::Capybara::Driver::Base
       def initialize(app, performance_profile: nil, reuse_worker: nil, **options)
         @app = app
         @generation = 0
+        @document_preloads = {}
         @settings = Configuration.resolve(performance_profile: performance_profile, **options)
         name = performance_profile || Configuration.env_value("DOMSTRIDE_PERFORMANCE_PROFILE")
         if name.to_s == "deterministic" && @settings[:clock] == "virtual"
@@ -65,11 +89,14 @@ module Specdrive
           # silently replace the active document in the middle of a test.
           raise Specdrive::Error, "Reset the active session before starting recording" if @mounted
           pending_step = @recording_step
-          quit
+          close_worker
           @recording_step = pending_step
         end
         if !@worker
           @worker = Specdrive::Session.new(app: @app, **@settings)
+          @document_preloads.each do |identifier, source|
+            @worker.dom_command("preload_add", identifier: identifier, source: source)
+          end
           @worker.recording_step = @recording_step
           @worker_reusable = reusable
           if reusable && !@exit_cleanup_registered
@@ -84,6 +111,39 @@ module Specdrive
       def recording_step=(sequence)
         @recording_step = sequence
         @worker.recording_step = sequence if @worker
+      end
+
+      # Explicit visual evidence from a detached DOM snapshot, not a live browser.
+      def save_screenshot(path, **options)
+        return super unless @settings[:screenshot_profile] == "snapshot-chromium"
+        raise ::Capybara::NotSupportedByDriverError, "Unsupported screenshot options" unless (options.keys - [:full]).empty? && [nil, true, false].include?(options[:full])
+        result = command("snapshot_screenshot", full: options[:full] == true)
+        bytes = Base64.strict_decode64(result.fetch("png"))
+        raise Specdrive::Error, "Invalid PNG evidence" unless bytes.start_with?("\x89PNG\r\n\x1a\n".b)
+        File.binwrite(path, bytes)
+        File.write("#{path}.snapshot.json", JSON.pretty_generate(result.reject { |key, _| key == "png" }))
+        path
+      end
+
+      def add_document_preload(source)
+        raise ArgumentError, "Document preload limit exceeded" if source.bytesize > 65536 || @document_preloads.size >= 8
+        identifier = SecureRandom.uuid
+        @worker&.dom_command("preload_add", identifier: identifier, source: source)
+        @document_preloads[identifier] = source
+        identifier
+      end
+
+      def remove_document_preload(identifier)
+        unless @document_preloads.key?(identifier)
+          raise ::Capybara::NotSupportedByDriverError, "UNSUPPORTED_DOCUMENT_PRELOAD_IDENTIFIER"
+        end
+        @worker&.dom_command("preload_remove", identifier: identifier)
+        @document_preloads.delete(identifier)
+      end
+
+      def browser
+        raise ::Capybara::NotSupportedByDriverError, "No browser debugging session" unless @settings[:document_preload_profile] == "push-fixture-cdp"
+        DocumentPreload.new(self)
       end
 
       def visit(path)
@@ -133,7 +193,7 @@ module Specdrive
       end
 
       def send_keys(*keys)
-        command("send_keys", keys: Node.encode_keys(keys))
+        command("send_keys", keys: Node.encode_keys(keys, focus_aware: @settings[:interaction_profile] == "focus-aware"))
       end
 
       def accept_modal(type, **options, &block)
@@ -248,11 +308,11 @@ module Specdrive
 
       def reset!
         raise Specdrive::Error, "Cannot reset an inherited live worker after fork" if @worker && Process.pid != @owner_pid
-        return quit unless @worker_reusable
+        return close_worker unless @worker_reusable
         begin
           @worker&.reset_document!
         rescue StandardError
-          quit
+          close_worker
           raise
         ensure
           @mounted = false
@@ -262,6 +322,12 @@ module Specdrive
       end
 
       def quit
+        close_worker
+      ensure
+        @document_preloads.clear
+      end
+
+      def close_worker
         raise Specdrive::Error, "Cannot quit an inherited live worker after fork" if @worker && Process.pid != @owner_pid
         begin
           @worker&.close
@@ -323,10 +389,14 @@ module Specdrive
         home: "Home", end: "End", enter: "Enter", return: "Enter", escape: "Escape", tab: "Tab"
       }.freeze
 
-      def self.encode_keys(keys)
+      def self.encode_keys(keys, focus_aware: false)
         keys.map do |key|
           if key.is_a?(String)
             { kind: "text", value: key }
+          elsif focus_aware && %i[up arrow_up].include?(key)
+            { kind: "special", value: "ArrowUp" }
+          elsif focus_aware && key == [:control, :enter]
+            { kind: "chord", value: "Enter", control: true }
           elsif KEY_NAMES.key?(key)
             { kind: "special", value: KEY_NAMES.fetch(key) }
           else
@@ -336,7 +406,7 @@ module Specdrive
       end
 
       def send_keys(*keys)
-        operation("send_keys", keys: self.class.encode_keys(keys))
+        operation("send_keys", keys: self.class.encode_keys(keys, focus_aware: driver.worker.settings[:interaction_profile] == "focus-aware"))
       end
 
       def attach_files(value)
