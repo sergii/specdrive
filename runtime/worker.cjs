@@ -3,6 +3,7 @@ const { createHash } = require("node:crypto");
 const vm = require("node:vm");
 const { VirtualClock } = require("./virtual_clock.cjs");
 const forms = require("./forms.cjs");
+const { installPreloadFixtures } = require("./experimental/document_preload.cjs");
 const { installWebSocket } = require("./websocket.cjs");
 const { installStaticMedia } = require("./media.cjs");
 const { installLogicalDOM, installFullscreenDetection, installDialogs, installScrollIntent, installEmptyRangeGeometry, installLogicalCaretGeometry } = require("./logical_dom.cjs");
@@ -26,26 +27,6 @@ let window, closeWindow, createWindow, assetParser, assetVirtualConsole;
 const navigationStorage = new Map();
 const documentPreloads = new Map();
 const documentPreloadProfile = process.argv[3] || "off";
-function installPreloadFixtures(win) {
-  if (documentPreloadProfile !== "push-fixture-cdp" || !documentPreloads.size) return;
-  // Provide only the test-patchable surfaces. Never register a real service
-  // worker, grant a permission or invent a subscription.
-  if (!("Notification" in win)) {
-    class FixtureNotification {
-      constructor() { throw new win.DOMException("Notifications unavailable", "NotSupportedError"); }
-      static get permission() { return "denied"; }
-      static async requestPermission() { throw new win.DOMException("Notifications unavailable", "NotSupportedError"); }
-    }
-    Object.defineProperty(win, "Notification", {value:FixtureNotification, configurable:true});
-  }
-  if (!("serviceWorker" in win.navigator)) {
-    const container = new win.EventTarget();
-    container.getRegistration = async () => undefined;
-    container.register = async () => { throw new win.DOMException("Service workers unavailable", "NotSupportedError"); };
-    Object.defineProperty(win.navigator, "serviceWorker", {value:container, configurable:true});
-  }
-  for (const source of documentPreloads.values()) win.eval(source);
-}
 function captureNavigationStorage(win) {
   const origin = win.location.origin;
   if (origin === "null" || !/^https?:\/\//.test(origin)) return;
@@ -468,7 +449,7 @@ function prepareWindow(win, bridge, state) {
     if (state.websocketUrl && typeof win.WebSocket !== "function") throw new Error("UNSUPPORTED_WEBSOCKET_ENGINE");
     if (typeof win.WebSocket === "function") installWebSocket(win, state);
   }
-  if (state.documentPreloadProfile === "push-fixture-cdp") installPreloadFixtures(win);
+  if (state.documentPreloadProfile === "push-fixture-cdp") installPreloadFixtures(win, documentPreloadProfile, documentPreloads);
   if (state.formProfile === "face-proxy") state.disposeFormProfile = require("./element_internals.cjs").installFormInternalsPrototype(win);
   if (state.mode === "virtual") state.clock = new VirtualClock(win, state.epoch);
   if (state.observerProfile !== "off" && state.observerProfile) installObservers(win, state);
