@@ -3,6 +3,7 @@ const { createHash } = require("node:crypto");
 const vm = require("node:vm");
 const { VirtualClock } = require("./virtual_clock.cjs");
 const forms = require("./forms.cjs");
+const { captureNavigationStorage, restoreNavigationStorage } = require("./compatibility/origin_storage.cjs");
 const { renderSnapshot } = require("./experimental/snapshot_renderer.cjs");
 const { installPreloadFixtures } = require("./experimental/document_preload.cjs");
 const { installWebSocket } = require("./websocket.cjs");
@@ -28,29 +29,6 @@ let window, closeWindow, createWindow, assetParser, assetVirtualConsole;
 const navigationStorage = new Map();
 const documentPreloads = new Map();
 const documentPreloadProfile = process.argv[3] || "off";
-function captureNavigationStorage(win) {
-  const origin = win.location.origin;
-  if (origin === "null" || !/^https?:\/\//.test(origin)) return;
-  if (!navigationStorage.has(origin) && navigationStorage.size >= 8) throw new Error("NAVIGATION_STORAGE_ORIGIN_LIMIT");
-  const snapshot = {};
-  for (const kind of ["localStorage", "sessionStorage"]) {
-    const storage = win[kind];
-    const entries = [];
-    for (let i = 0; i < storage.length; i++) {
-      const key = storage.key(i);
-      entries.push([key, storage.getItem(key)]);
-    }
-    snapshot[kind] = entries;
-  }
-  navigationStorage.set(origin, snapshot);
-}
-function restoreNavigationStorage(win) {
-  const snapshot = navigationStorage.get(win.location.origin);
-  if (!snapshot) return;
-  for (const kind of ["localStorage", "sessionStorage"]) {
-    for (const [key, value] of snapshot[kind]) win[kind].setItem(key, value);
-  }
-}
 const javascriptErrors = [];
 const errorListeners = new Set();
 class JavaScriptFailure extends Error {}
@@ -428,7 +406,7 @@ function installConfirm(win) {
 }
 
 function prepareWindow(win, bridge, state) {
-  if (state.storageProfile === "session-origin") restoreNavigationStorage(win);
+  if (state.storageProfile === "session-origin") restoreNavigationStorage(win, navigationStorage);
   installErrorCapture(win);
   installConfirm(win);
   if (["static-desktop", "static-desktop-non-touch"].includes(state.mediaProfile)) installStaticMedia(win, { nonTouch: state.mediaProfile === "static-desktop-non-touch" });
@@ -795,7 +773,7 @@ async function execute(message) {
     }
     mark("mount.assets_total");
     if (window) {
-      if (pageState?.storageProfile === "session-origin" && message.storage_profile === "session-origin") captureNavigationStorage(window);
+      if (pageState?.storageProfile === "session-origin" && message.storage_profile === "session-origin") captureNavigationStorage(window, navigationStorage);
       else navigationStorage.clear();
       pageState?.disposeFormProfile?.();
       pageState?.clearBlobURLs?.();
