@@ -7,7 +7,7 @@
     "happy-dom": "21.0.4",
     "@hotwired/stimulus": "3.2.2",
     "@hotwired/turbo": "8.0.18",
-    "esbuild": "0.25.12",
+    "esbuild": "0.28.2",
     "playwright": "1.56.1",
     "jsdom31": "npm:jsdom@31.0.0",
     "acorn": "8.15.0",

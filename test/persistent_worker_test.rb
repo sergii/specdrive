@@ -56,4 +56,46 @@ class PersistentWorkerTest < Minitest::Test
     driver&.quit
     ENV["DOMSTRIDE_REUSE_WORKER"] = previous
   end
+  def test_diagnostic_gc_is_explicit_and_only_after_reset
+    previous_gc = ENV["SPECDRIVE_DIAGNOSTIC_GC"]
+    previous_reuse = ENV["SPECDRIVE_REUSE_WORKER"]
+    ENV["SPECDRIVE_REUSE_WORKER"] = "1"
+    app = ->(_env) { [200, {"content-type" => "text/html"}, ["<p id='result'>clean</p>"]] }
+
+    ENV.delete("SPECDRIVE_DIAGNOSTIC_GC")
+    driver = Specdrive::CapybaraAdapter::Driver.new(app, engine: "jsdom31", runtime: "node",
+      clock: "real", assets: "off", websocket_url: nil, bundle_cache: "off")
+    driver.visit("/")
+    driver.reset!
+    error = assert_raises(Specdrive::Error) { driver.worker.dom_command("diagnostic_collect_garbage") }
+    assert_match(/UNSUPPORTED_DIAGNOSTIC_GC/, error.message)
+    driver.quit
+
+    ENV["SPECDRIVE_DIAGNOSTIC_GC"] = "1"
+    driver = Specdrive::CapybaraAdapter::Driver.new(app, engine: "jsdom31", runtime: "node",
+      clock: "real", assets: "off", websocket_url: nil, bundle_cache: "off")
+    driver.visit("/")
+    pid = driver.worker.worker_pid
+    error = assert_raises(Specdrive::Error) { driver.worker.dom_command("diagnostic_collect_garbage") }
+    assert_match(/UNSAFE_DIAGNOSTIC_GC/, error.message)
+    driver.reset!
+
+    2.times do
+      state = driver.worker.dom_command("diagnostic_collect_garbage")
+      assert_equal true, state.fetch("gc_completed")
+      assert_equal pid, state.fetch("pid")
+      assert_equal false, state.fetch("has_document")
+      assert_equal false, state.fetch("confirm_armed")
+      %w[handles pending_requests active_fetches error_listeners].each { |key| assert_equal 0, state.fetch(key) }
+      assert_operator state.fetch("heapUsed"), :>, 0
+      assert_operator state.fetch("heapTotal"), :>=, state.fetch("heapUsed")
+    end
+    driver.visit("/")
+    assert_equal pid, driver.worker.worker_pid
+    assert_equal "clean", driver.find_css("#result").first.all_text
+  ensure
+    driver&.quit
+    ENV["SPECDRIVE_DIAGNOSTIC_GC"] = previous_gc
+    ENV["SPECDRIVE_REUSE_WORKER"] = previous_reuse
+  end
 end

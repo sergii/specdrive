@@ -12,7 +12,6 @@ permissions:
   contents: read
 jobs:
   inventory:
-    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.number != 77 || !github.event.pull_request.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -38,6 +37,50 @@ jobs:
           "$GEM_HOME/bin/specdrive" setup
           ruby "$GITHUB_WORKSPACE/scripts/release_license_inventory.rb" "$out/specdrive.gem" "$out"
           { ruby -v; node -v; npm -v; } > "$out/environment.txt"
+          "$GEM_HOME/bin/nokogiri" -v > "$out/nokogiri-native.txt"
+          cat "$out/nokogiri-native.txt"
+          runtime=$(ruby -rspecdrive -e 'puts Specdrive::Runtime.cache_path')
+          binary="$runtime/node_modules/@esbuild/linux-x64/bin/esbuild"
+          test -f "$binary"
+          sha256sum "$binary" > "$out/esbuild-binary.sha256"
+          file "$binary" > "$out/esbuild-binary-type.txt"
+          if ! go version -m "$binary" > "$out/esbuild-go-build-info.txt" 2>&1; then
+            test "$(node -p "require('$runtime/node_modules/esbuild/package.json').version")" = 0.28.2
+            grep -q 'not a Go executable' "$out/esbuild-go-build-info.txt"
+            printf '%s  %s\n' e1698a3d5c6c0798fee4fd3b5cc816651f460c63d390a7a26ea4beb0b1884100 "$binary" | sha256sum -c -
+            printf '%s\n' 'Official binary: Go metadata unreadable; direct scan unavailable (not zero findings).' > "$out/esbuild-scan-unavailable.txt"
+          fi
+          cat "$out/esbuild-go-build-info.txt"
+      - name: Scan installed esbuild binary using Go vulnerability database
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/license-evidence"
+          export GEM_HOME="$RUNNER_TEMP/license-gems" GEM_PATH="$RUNNER_TEMP/license-gems"
+          export SPECDRIVE_RUNTIME_HOME="$RUNNER_TEMP/license-runtime"
+          runtime=$(ruby -rspecdrive -e 'puts Specdrive::Runtime.cache_path')
+          if test -f "$out/esbuild-scan-unavailable.txt"; then
+            cat "$out/esbuild-scan-unavailable.txt"
+            exit 0
+          fi
+          export GOBIN="$RUNNER_TEMP/native-audit-tools"
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          "$GOBIN/govulncheck" -mode binary -json "$runtime/node_modules/@esbuild/linux-x64/bin/esbuild" > "$out/esbuild-go-advisories.json"
+          python3 - "$out/esbuild-go-advisories.json" <<'PY'
+          import json, sys
+          raw = open(sys.argv[1]).read()
+          decoder = json.JSONDecoder()
+          messages = []
+          while raw.strip():
+              raw = raw.lstrip()
+              obj, end = decoder.raw_decode(raw)
+              messages.append(obj)
+              raw = raw[end:]
+          if not any("config" in m for m in messages):
+              raise SystemExit("Missing govulncheck configuration")
+          findings = sorted({m["finding"]["osv"] for m in messages if "finding" in m})
+          print(json.dumps({"binary_scan_findings": findings, "count": len(findings),
+                            "scope": "binary symbols/modules, not proven call reachability"}, indent=2))
+          PY
       - name: Query RubyGems advisories for installed versions
         run: |
           out="$RUNNER_TEMP/license-evidence"
