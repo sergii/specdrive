@@ -42,6 +42,9 @@ class JavaScriptApiTest < Minitest::Test
       page.execute_script("arguments[0].value = arguments[1]", field, "Lunch")
       assert_equal "Lunch", field.value
       assert_equal "field", page.evaluate_script("arguments[0].id", field)
+      assert_equal({"display"=>"block", "nested"=>[{"visible"=>true}]}, page.evaluate_script("arguments[0]", {display: "block", nested: [{visible: true}]}))
+      assert_raises(ArgumentError) { page.driver.evaluate_script("arguments[0]", {"display"=>"block", display: "none"}) }
+      assert_raises(ArgumentError) { page.driver.evaluate_script("arguments[0]", {1=>"invalid"}) }
       assert_raises(Capybara::NotSupportedByDriverError) { page.evaluate_script("document.body") }
       raw = field.base
       page.reset!

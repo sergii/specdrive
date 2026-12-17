@@ -76,3 +76,7 @@ See [W/A/E roadmap](roadmap/walkthrough-universal.md) and [research log and deci
 ## Consolidation (2026-11-30)
 
 See [current inventory, GC evidence and release gates](misc/2026-11-30-consolidation-release-readiness.md). Freeze cosmetic walkthrough additions and prioritize Batch 011 #39; then real-app compatibility, a complete Living Documentation scenario and release readiness. No public release or default GC change authorized.
+
+## Integrated consolidation candidate (2026-12-17)
+
+See [Core and Visual Evidence batch](roadmap/batch-core-and-visual-evidence.md) and [RFC #87](roadmap/rfc-browser-backed-visual-evidence.md). Candidate reconciles existing memory, real-app compatibility, release/assurance experiments and a bounded screenshot/geometry/Before-After slice. Keep Fast Mode independent; full CI, release gates, general Living Documentation integration and test impact graph remain open. Do not interpret this candidate as completion of research or approval to merge/publish.

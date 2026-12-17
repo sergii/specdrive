@@ -1,0 +1,32 @@
+name: "05 Supply Chain Assurance"
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled]
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'ci:full' && github.event.label.name != 'ci:release' && format('-ignored-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  dependency-manifests:
+    name: "Dependency manifest inventory (partial)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: ${{ (github.event.action != 'labeled' && github.event.action != 'unlabeled' || github.event.label.name == 'ci:full' || github.event.label.name == 'ci:release') }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3.14'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+      - name: Execute check
+        shell: bash
+        run: |
+          ruby -rrubygems -rjson -e 'spec = Gem::Specification.load("specdrive.gemspec"); abort "Invalid gemspec" unless spec && spec.name == "specdrive"; puts JSON.pretty_generate(spec.runtime_dependencies.to_h { |d| [d.name, d.requirement.to_s] })'
+          node -e 'const p = require("./package.json"); if (!p.dependencies || !Object.keys(p.dependencies).length) process.exit(1); console.log(JSON.stringify(p.dependencies, null, 2))'
+          echo 'Manifest inventory only. No committed lockfile, reproducibility, vulnerability audit or provenance claim.' >> "$GITHUB_STEP_SUMMARY"

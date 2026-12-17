@@ -3,9 +3,12 @@ const { createHash } = require("node:crypto");
 const vm = require("node:vm");
 const { VirtualClock } = require("./virtual_clock.cjs");
 const forms = require("./forms.cjs");
+const { captureNavigationStorage, restoreNavigationStorage } = require("./compatibility/origin_storage.cjs");
+const { renderSnapshot } = require("./experimental/snapshot_renderer.cjs");
+const { installPreloadFixtures } = require("./experimental/document_preload.cjs");
 const { installWebSocket } = require("./websocket.cjs");
 const { installStaticMedia } = require("./media.cjs");
-const { installLogicalDOM } = require("./logical_dom.cjs");
+const { installLogicalDOM, installFullscreenDetection, installDialogs, installScrollIntent, installEmptyRangeGeometry, installLogicalCaretGeometry } = require("./logical_dom.cjs");
 const { installObservers } = require("./observers.cjs");
 let pageState;
 let commandPhases = null;
@@ -21,6 +24,11 @@ const BUNDLE_MARKER = '<script data-domstride-cache="bundle"></script>';
 const MAX_BUNDLE_BYTES = 8 * 1024 * 1024;
 const engine = process.argv[2] || "jsdom";
 let window, closeWindow, createWindow, assetParser, assetVirtualConsole;
+// Native Storage snapshots per origin in this worker's single top-level session.
+// No disk persistence, cross-worker sharing, storage events or multi-window semantics.
+const navigationStorage = new Map();
+const documentPreloads = new Map();
+const documentPreloadProfile = process.argv[3] || "off";
 const javascriptErrors = [];
 const errorListeners = new Set();
 class JavaScriptFailure extends Error {}
@@ -102,6 +110,20 @@ function findHandles(message) {
     return row;
   });
 }
+// Only wait for in-flight application bridge requests. No fixed debounce
+// guesses, synthetic selection, or direct calls into a rich-text editor.
+async function editingCheckpoint() {
+  const state = pageState;
+  if (!state || state.mode !== "real" || state.fetches === 0) return;
+  const deadline = performance.now() + 2000;
+  while (state.fetches > 0) {
+    if (state !== pageState || state.disposed) throw new Error("EDITOR_DOCUMENT_DISPOSED");
+    if (performance.now() >= deadline) throw new Error("EDITOR_REQUEST_SETTLING_DEADLINE");
+    await new Promise(resolve => setTimeout(resolve, 5));
+    checkJavaScript();
+  }
+  await turn();
+}
 function nodeAction(message) {
   const node = resolveHandle(message.handle);
   switch (message.operation) {
@@ -119,10 +141,10 @@ function nodeAction(message) {
     case "disabled": return node.matches(":disabled");
     case "checked": return Boolean(node.checked);
     case "selected": return Boolean(node.selected);
-    case "click": node.click(); return true;
+    case "click": return forms.activate(node, pageState?.interactionProfile === "focus-aware");
     case "select_option": return forms.selectOption(window, node, true);
     case "unselect_option": return forms.selectOption(window, node, false);
-    case "send_keys": return forms.sendKeys(window, node, message.keys);
+    case "send_keys": return forms.sendKeys(window, node, message.keys, false, pageState?.interactionProfile === "focus-aware", pageState?.mode === "real", pageState?.editorCheckpoint === "rack-requests" ? editingCheckpoint : null);
     case "attach_files":
       if (engine === "happy-dom") throw new Error("UNSUPPORTED_FILE_ENGINE");
       return forms.attachFiles(window, node, message.files);
@@ -131,14 +153,15 @@ function nodeAction(message) {
         if (typeof message.value !== "boolean" || (node.type === "radio" && !message.value)) throw new Error("UNSUPPORTED_SET");
         if (node.matches(":disabled")) throw new Error("Element is disabled");
         // Preserve native activation events and radio-group behavior.
-        if (node.checked !== message.value) node.click();
+        if (node.checked !== message.value) forms.activate(node, pageState?.interactionProfile === "focus-aware");
         return true;
       }
+      if (pageState?.formProfile === "face-proxy" && forms.clickNonEditableFormHost(window, node, message.value, pageState?.interactionProfile === "focus-aware")) return true;
       if (!["INPUT", "TEXTAREA"].includes(node.tagName) || ["checkbox", "radio", "file", "button", "submit"].includes(node.type)) throw new Error("UNSUPPORTED_SET");
       if (node.disabled || node.readOnly) throw new Error("Element is disabled or readonly");
-      if (pageState?.domProfile === "logical") node.focus();
+      if (["logical", "logical-element-scroll", "logical-element-scroll-smooth-intent"].includes(pageState?.domProfile)) node.focus();
       node.value = String(message.value);
-      if (pageState?.domProfile === "logical" && typeof node.selectionStart === "number") node.setSelectionRange(node.value.length, node.value.length);
+      if (["logical", "logical-element-scroll", "logical-element-scroll-smooth-intent"].includes(pageState?.domProfile) && typeof node.selectionStart === "number") node.setSelectionRange(node.value.length, node.value.length);
       node.dispatchEvent(new window.Event("input", { bubbles: true }));
       node.dispatchEvent(new window.Event("change", { bubbles: true }));
       return true;
@@ -155,6 +178,132 @@ function rackRequest(url, method, headers = {}, body = null, redirect = "follow"
     send({ kind: "request", request_id: id, url, method, headers, body, redirect, body_encoding: bodyEncoding });
   });
 }
+// Synchronous Rack request uses a dedicated reply descriptor, never stdin's
+// readline buffer. The Ruby command loop executes the actual authenticated request.
+function syncRackRequest(url, method, headers, body, bodyEncoding) {
+  // Rack requests are serialized by the Ruby command loop. Async replies may
+  // remain queued on stdin while this dedicated descriptor delivers the sync reply.
+  const fs = require("node:fs");
+  const id = ++requestId;
+  const request = {kind:"request", request_id:id, sync:true, url, method, headers, body, redirect:"follow", body_encoding:bodyEncoding};
+  const bytes = Buffer.from(JSON.stringify(request) + "\n");
+  // Inherited pipes can be nonblocking (including on Linux CI). Wait only
+  // for transient readiness, with a single deadline for the entire exchange.
+  const deadline = performance.now() + 10000;
+  const sleeper = new Int32Array(new SharedArrayBuffer(4));
+  const io = operation => {
+    for (;;) {
+      if (performance.now() >= deadline) throw new Error("Sync Rack transport timeout");
+      try { return operation(); }
+      catch (error) {
+        if (!["EAGAIN", "EWOULDBLOCK", "EINTR"].includes(error.code)) throw error;
+        Atomics.wait(sleeper, 0, 0, Math.min(5, Math.max(0, deadline - performance.now())));
+      }
+    }
+  };
+  let written = 0;
+  while (written < bytes.length) {
+    const count = io(() => fs.writeSync(1, bytes, written, bytes.length - written));
+    if (!count) throw new Error("Sync Rack request channel closed");
+    written += count;
+  }
+  const read = size => {
+    const data = Buffer.alloc(size);
+    let offset = 0;
+    while (offset < size) {
+      const count = io(() => fs.readSync(3, data, offset, size - offset, null));
+      if (!count) throw new Error("Sync Rack channel closed");
+      offset += count;
+    }
+    return data;
+  };
+  const size = read(4).readUInt32BE(0);
+  if (size > 16 * 1024 * 1024) throw new Error("Sync response limit exceeded");
+  const reply = JSON.parse(read(size).toString("utf8"));
+  if (reply.request_id !== id || reply.kind !== "response" || !reply.ok) throw new Error("Sync Rack request failed");
+  return reply;
+}
+function installSyncXHR(win, state) {
+  const Native = win.XMLHttpRequest;
+  const records = new WeakMap();
+  const fail = message => { throw new win.DOMException(message, "NotSupportedError"); };
+  class RackXHR extends Native {
+    open(method, url, async = true, user, password) {
+      if (async !== false) { records.delete(this); return super.open(method, url, async, user, password); }
+      const target = new URL(url, win.location.href);
+      method = String(method).toUpperCase();
+      if (target.origin !== "http://example.test" || target.username || target.password ||
+          user != null || password != null || !["GET","HEAD","POST","PUT","PATCH","DELETE"].includes(method)) fail("UNSUPPORTED_SYNC_XHR_TARGET");
+      records.set(this, {url:target.href, method, headers:new Headers(), readyState:1, response:null});
+      this.dispatchEvent(new win.Event("readystatechange"));
+    }
+    get readyState() { return records.get(this)?.readyState ?? super.readyState; }
+    get status() { const r = records.get(this); return r ? r.response?.status ?? 0 : super.status; }
+    get responseText() { const r = records.get(this); return r ? r.response?.body ?? "" : super.responseText; }
+    get response() { return records.has(this) ? this.responseText : super.response; }
+    get responseURL() { const r = records.get(this); return r ? r.response?.url ?? "" : super.responseURL; }
+    setRequestHeader(name,value) {
+      const r = records.get(this);
+      if (!r) return super.setRequestHeader(name,value);
+      if (r.readyState !== 1) throw new win.DOMException("Not opened", "InvalidStateError");
+      if (/^(?:cookie2?|host|content-length|origin|referer|connection|proxy-.*|sec-.*)$/i.test(name)) return;
+      r.headers.append(name,value);
+    }
+    getResponseHeader(name) {
+      const r = records.get(this);
+      return r ? new Headers(r.response?.headers || {}).get(name) : super.getResponseHeader(name);
+    }
+    getAllResponseHeaders() {
+      const r = records.get(this);
+      return r ? Array.from(new Headers(r.response?.headers || {}), ([k,v]) => k + ": " + v + "\r\n").join("") : super.getAllResponseHeaders();
+    }
+    send(value = null) {
+      const r = records.get(this);
+      if (!r) return super.send(value);
+      if (r.readyState !== 1 || state.disposed) throw new win.DOMException("Not opened", "InvalidStateError");
+      if (this.timeout || this.responseType || this.withCredentials) fail("UNSUPPORTED_SYNC_XHR_OPTIONS");
+      let body = null, encoding = null;
+      if (!["GET","HEAD"].includes(r.method) && value != null) {
+        if (value instanceof win.FormData) {
+          const boundary = "specdrive-" + require("node:crypto").randomBytes(24).toString("hex");
+          const chunks = [];
+          for (const [name, field] of value.entries()) {
+            if (typeof field !== "string") fail("UNSUPPORTED_SYNC_XHR_FILE");
+            const escaped = String(name).replace(/\r/g,"%0D").replace(/\n/g,"%0A").replace(/"/g,"%22");
+            chunks.push("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + escaped + "\"\r\n\r\n" + field.replace(/\r\n|\r|\n/g,"\r\n") + "\r\n");
+          }
+          chunks.push("--" + boundary + "--\r\n");
+          const raw = Buffer.from(chunks.join(""));
+          if (raw.length > forms.MAX_UPLOAD) fail("SYNC_XHR_BODY_LIMIT");
+          body = raw.toString("base64"); encoding = "base64";
+          if (r.headers.has("content-type")) fail("UNSUPPORTED_SYNC_XHR_CUSTOM_MULTIPART");
+          r.headers.set("content-type","multipart/form-data; boundary=" + boundary);
+        } else if (value instanceof win.URLSearchParams) {
+          body = value.toString();
+          if (!r.headers.has("content-type")) r.headers.set("content-type","application/x-www-form-urlencoded;charset=UTF-8");
+        } else if (typeof value === "string" && /^application\/json(?:;|$)/i.test(r.headers.get("content-type") || "")) body = value;
+        else fail("UNSUPPORTED_SYNC_XHR_BODY");
+        if (Buffer.byteLength(body) > 12 * 1024 * 1024) fail("SYNC_XHR_BODY_LIMIT");
+      }
+      try {
+        r.response = syncRackRequest(r.url,r.method,Object.fromEntries(r.headers),body,encoding);
+        if (typeof r.response.websocket_cookie === "string") state.websocketCookie = r.response.websocket_cookie;
+      } catch (error) {
+        r.readyState = 4;
+        // Report bounded transport categories, never request data or server exception text.
+        const code = ["EAGAIN","EBADF","EPIPE","EINTR"].includes(error.code) ? error.code :
+          ["Sync Rack channel closed","Sync response limit exceeded","Sync Rack request failed"].includes(error.message) ? error.message : "unknown";
+        throw new win.DOMException("Network error (Rack sync: " + code + ")", "NetworkError");
+      }
+      r.readyState = 4;
+      this.dispatchEvent(new win.Event("readystatechange"));
+      this.dispatchEvent(new win.ProgressEvent("load"));
+      this.dispatchEvent(new win.ProgressEvent("loadend"));
+    }
+    abort() { if (records.has(this)) fail("UNSUPPORTED_SYNC_XHR_ABORT"); return super.abort(); }
+  }
+  win.XMLHttpRequest = RackXHR;
+}
 // DOM event listeners need the document's own AbortSignal. Adapt only at
 // the Node Request boundary, keeping the DOM constructors untouched.
 function bridgeAbortSignal(win, signal) {
@@ -168,6 +317,7 @@ function bridgeAbortSignal(win, signal) {
 }
 function installBridge(win, state) {
   forms.installFormData(win);
+  if (state.xhrProfile === "rack-sync-text") installSyncXHR(win, state);
   win.Headers = globalThis.Headers;
   win.Request = globalThis.Request;
   win.Response = globalThis.Response;
@@ -186,6 +336,7 @@ function installBridge(win, state) {
     if (win.FormData && options.body instanceof win.FormData) options.body = await forms.nodeFormData(win, options.body);
     const req = input instanceof Request ? new Request(input, options) : new Request(new URL(typeof input === "string" ? input : input.url || input.href, win.location.href), options);
     req.signal.throwIfAborted();
+    if (req.url.startsWith("blob:") && state.fetchBlobURL) return await state.fetchBlobURL(req);
     let body = null, encoding = null;
     if (!["GET", "HEAD"].includes(req.method)) {
       if ((req.headers.get("content-type") || "").startsWith("multipart/form-data;")) {
@@ -255,16 +406,30 @@ function installConfirm(win) {
 }
 
 function prepareWindow(win, bridge, state) {
+  if (state.storageProfile === "session-origin") restoreNavigationStorage(win, navigationStorage);
   installErrorCapture(win);
   installConfirm(win);
-  if (state.mediaProfile === "static-desktop") installStaticMedia(win);
-  if (state.domProfile === "logical") installLogicalDOM(win, state);
+  if (["static-desktop", "static-desktop-non-touch"].includes(state.mediaProfile)) installStaticMedia(win, { nonTouch: state.mediaProfile === "static-desktop-non-touch" });
+  if (["logical", "logical-element-scroll", "logical-element-scroll-smooth-intent"].includes(state.domProfile)) installLogicalDOM(win, state);
+  if (state.rangeGeometry === "empty-layout") installEmptyRangeGeometry(win);
+  if (state.rangeGeometry === "logical-caret") installLogicalCaretGeometry(win);
+  if (state.clipboardProfile === "synthetic-text") forms.installSyntheticClipboard(win);
+  if (["fullscreen-detection", "fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installFullscreenDetection(win);
+  if (["fullscreen-detection-dialogs", "fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installDialogs(win);
+  // Record smooth scroll requests only; never synthesize animation or scroll completion.
+  if (["fullscreen-detection-dialogs-scroll-intent", "fullscreen-detection-dialogs-scroll-intent-native-form"].includes(state.domProfile)) installScrollIntent(win, state, { allowSmoothIntent: true });
   if (bridge) {
     installBridge(win, state);
-    if (engine === "jsdom" || engine === "jsdom31") installOriginScroll(win);
+    if (state.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
+      forms.installNativeFormNavigation(win, state, engine);
+      forms.installBlobURLs(win, state);
+    }
+    if ((engine === "jsdom" || engine === "jsdom31") && !["logical-element-scroll", "logical-element-scroll-smooth-intent"].includes(state.domProfile)) installOriginScroll(win);
     if (state.websocketUrl && typeof win.WebSocket !== "function") throw new Error("UNSUPPORTED_WEBSOCKET_ENGINE");
     if (typeof win.WebSocket === "function") installWebSocket(win, state);
   }
+  if (state.documentPreloadProfile === "push-fixture-cdp") installPreloadFixtures(win, documentPreloadProfile, documentPreloads);
+  if (state.formProfile === "face-proxy") state.disposeFormProfile = require("./element_internals.cjs").installFormInternalsPrototype(win);
   if (state.mode === "virtual") state.clock = new VirtualClock(win, state.epoch);
   if (state.observerProfile !== "off" && state.observerProfile) installObservers(win, state);
   // Observe before application scripts, including parser-time DOM changes.
@@ -393,7 +558,7 @@ function element(selector) {
 
 function action(message) {
   switch (message.command) {
-    case "send_keys": return forms.sendPageKeys(window, message.keys);
+    case "send_keys": return forms.sendPageKeys(window, message.keys, pageState?.interactionProfile === "focus-aware", pageState?.mode === "real", pageState?.editorCheckpoint === "rack-requests" ? editingCheckpoint : null);
     case "observer_intersection":
       if (!pageState?.notifyIntersection) throw new Error("Observer profile is disabled");
       return pageState.notifyIntersection(element(message.selector), message.intersecting);
@@ -406,7 +571,7 @@ function action(message) {
     case "node_action": return nodeAction(message);
     case "current_url": return window.location.href;
     case "html": return window.document.documentElement.outerHTML;
-    case "click": element(message.selector).click(); return true;
+    case "click": return forms.activate(element(message.selector), pageState?.interactionProfile === "focus-aware");
     case "fill": {
       const node = element(message.selector);
       node.value = message.value;
@@ -513,21 +678,73 @@ function scriptCommand(message) {
   return message.command === "evaluate_script" ? scriptValue(value) : true;
 }
 
-async function execute(message) {
-  if (message.command === "memory_state") {
-    // Metadata only. No forced GC, snapshots or application data.
-    const memory = process.memoryUsage();
-    return { pid: process.pid, rss: memory.rss, heapTotal: memory.heapTotal,
-      heapUsed: memory.heapUsed, external: memory.external, arrayBuffers: memory.arrayBuffers,
-      handles: handles.size, pending_requests: pending.size,
-      active_fetches: pageState?.fetches || 0, error_listeners: errorListeners.size,
-      has_document: Boolean(window), confirm_armed: Boolean(confirmScope) };
+// Consume the queued navigation only after the triggering command and event
+// checkpoint succeed. A failed response is never retried.
+async function completeNativeNavigation() {
+  const state = pageState;
+  if (!state?.nativeNavigation) return;
+  const request = state.nativeNavigation;
+  state.nativeNavigation = null;
+  if (state.fetches || pending.size || confirmScope) throw new Error("UNSUPPORTED_NATIVE_FORM_CONCURRENT_WORK");
+  const headers = request.method === "POST" ? {"content-type":"application/x-www-form-urlencoded"} : {};
+  const reply = await rackRequest(request.url, request.method, headers, request.body);
+  if ([204, 205, 304].includes(reply.status) || !Object.entries(reply.headers).some(([key, value]) => key.toLowerCase() === "content-type" && /^text\/html(?:;|$)/i.test(value))) throw new Error("UNSUPPORTED_NATIVE_FORM_RESPONSE");
+  state.disposed = true;
+  await execute({ ...state.navigationMount, command: "mount", html: reply.body, url: reply.url, websocket_cookie: reply.websocket_cookie });
+  await turn();
+  checkJavaScript();
+}
+
+// Optional renderer for visual evidence only. It never executes app scripts,
+// changes the testing DOM, or connects the application to a second browser.
+
+function memoryState() {
+  const memory = process.memoryUsage();
+  return { pid: process.pid, rss: memory.rss, heapTotal: memory.heapTotal,
+    heapUsed: memory.heapUsed, external: memory.external, arrayBuffers: memory.arrayBuffers,
+    handles: handles.size, pending_requests: pending.size,
+    active_fetches: pageState?.fetches || 0, error_listeners: errorListeners.size,
+    has_document: Boolean(window), confirm_armed: Boolean(confirmScope) };
+}
+
+function assertQuiescentForGC() {
+  if (window || pageState || handles.size || pending.size || errorListeners.size || confirmScope) {
+    throw new Error("UNSAFE_DIAGNOSTIC_GC: reset the worker document first");
   }
+}
+
+async function collectDiagnosticGarbage() {
+  if (process.env.SPECDRIVE_DIAGNOSTIC_GC !== "1" || process.versions.bun) {
+    throw new Error("UNSUPPORTED_DIAGNOSTIC_GC: requires explicit Node.js opt-in");
+  }
+  assertQuiescentForGC();
+  // A local inspector session, without an externally listening inspector port.
+  // Disconnect after the callback has returned, not from inside the callback.
+  const { Session } = require("node:inspector");
+  const session = new Session();
+  session.connect();
+  try {
+    await new Promise((resolve, reject) => {
+      session.post("HeapProfiler.collectGarbage", error => error ? reject(error) : resolve());
+    });
+  } finally {
+    session.disconnect();
+  }
+  assertQuiescentForGC();
+  return { ...memoryState(), gc_completed: true };
+}
+
+async function execute(message) {
+  if (message.command === "snapshot_screenshot") return renderSnapshot(message.full === true, { window, pageState, pending, rackRequest });
+  if (message.command === "memory_state") return memoryState();
+  if (message.command === "diagnostic_collect_garbage") return collectDiagnosticGarbage();
   if (message.command === "reset_document") {
     // Never allow outstanding Rack work or a confirmation to cross test boundaries.
     if (pending.size || pageState?.fetches || confirmScope) throw new Error("UNSAFE_WORKER_RESET: outstanding work");
     if (window) {
       pageState.disposed = true;
+      pageState.disposeFormProfile?.();
+      pageState.clearBlobURLs?.();
       pageState.closeSockets?.();
       pageState.observer?.disconnect();
       pageState.clock?.timers.clear();
@@ -535,10 +752,23 @@ async function execute(message) {
     }
     window = undefined;
     pageState = undefined;
+    navigationStorage.clear();
     handles.clear();
     identities = new WeakMap();
     bundleEntry = null;
     bundleOutcome = null;
+    return true;
+  }
+  if (message.command === "preload_add" || message.command === "preload_remove") {
+    if (documentPreloadProfile !== "push-fixture-cdp") throw new Error("UNSUPPORTED_DOCUMENT_PRELOAD");
+    if (message.command === "preload_add") {
+      if (typeof message.source !== "string" || Buffer.byteLength(message.source) > 65536 || documentPreloads.size >= 8) throw new Error("UNSUPPORTED_DOCUMENT_PRELOAD_LIMIT");
+      const identifier = message.identifier;
+      if (typeof identifier !== "string" || !/^[a-f0-9-]{36}$/.test(identifier) || documentPreloads.has(identifier)) throw new Error("UNSUPPORTED_DOCUMENT_PRELOAD_IDENTIFIER");
+      documentPreloads.set(identifier, message.source);
+      return identifier;
+    }
+    if (!documentPreloads.delete(message.identifier)) throw new Error("UNSUPPORTED_DOCUMENT_PRELOAD_IDENTIFIER");
     return true;
   }
   if (message.command === "confirm_arm") {
@@ -565,13 +795,18 @@ async function execute(message) {
         const reply = await rackRequest(url, "GET");
         if (typeof reply.websocket_cookie === "string") websocketCookie = reply.websocket_cookie;
         return reply;
-      }, message.asset_warnings, commandPhases, assetParser, assetVirtualConsole);
+      }, message.asset_warnings, commandPhases, assetParser, assetVirtualConsole, message.stylesheet_profile, message.import_timing);
       prepared.html = resolved.html;
       moduleCode = resolved.moduleCode;
       importmapOutcome = resolved.importmapCache;
     }
     mark("mount.assets_total");
     if (window) {
+      if (pageState?.storageProfile === "session-origin" && message.storage_profile === "session-origin") captureNavigationStorage(window, navigationStorage);
+      else navigationStorage.clear();
+      pageState?.disposeFormProfile?.();
+      pageState?.clearBlobURLs?.();
+      if (pageState?.clearBlobURLs) pageState.disposed = true;
       pageState?.closeSockets?.();
       pageState?.observer?.disconnect();
       pageState?.clock?.timers.clear();
@@ -579,7 +814,12 @@ async function execute(message) {
     }
     mark("mount.close_previous");
     handles.clear(); identities = new WeakMap();
-    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, fetches: 0, activity: 0 };
+    pageState = { mode: message.clock || "real", tracked: message.settling === "tracked", epoch: message.clock_epoch_ms, websocketUrl: message.websocket_url, websocketAuth: message.websocket_auth, websocketPathMode: message.websocket_path_mode, websocketCookie, mediaProfile: message.media_profile, domProfile: message.dom_profile, observerProfile: message.observer_profile, formProfile: message.form_profile, interactionProfile: message.interaction_profile, editorCheckpoint: message.editor_checkpoint, rangeGeometry: message.range_geometry, clipboardProfile: message.clipboard_profile, storageProfile: message.storage_profile, xhrProfile: message.xhr_profile, documentPreloadProfile: message.document_preload_profile, screenshotProfile: message.screenshot_profile, fetches: 0, activity: 0 };
+    if (pageState.domProfile === "fullscreen-detection-dialogs-scroll-intent-native-form") {
+      if (!message.bridge || message.clock === "virtual" || message.bundle) throw new Error("UNSUPPORTED_NATIVE_FORM_MOUNT");
+      const { html, bundle, ...options } = message;
+      pageState.navigationMount = options;
+    }
     window = createWindow(prepared.html, message.url || "https://example.test/", message.bridge, prepared.compiled, pageState);
     mark("mount.create_window");
     if (moduleCode) {
@@ -610,7 +850,7 @@ async function execute(message) {
   if (message.command === "batch") {
     for (const [index, command] of message.commands.entries()) {
       try {
-        action(command);
+        await action(command);
         if (message.settling === "tracked") await settle(pageState);
         checkJavaScript();
       } catch (error) {
@@ -752,14 +992,19 @@ async function main() {
       const recording = startRecording(message);
       try {
         checkJavaScript();
+        const navState = pageState;
+        if (navState?.navigationMount) navState.acceptNavigation = ["click", "send_keys", "execute_script", "evaluate_script"].includes(message.command) || (message.command === "node_action" && ["click", "send_keys"].includes(message.operation));
         const value = await execute(message);
         // One event-loop checkpoint, not a deterministic timer/network drain.
         const mutating = ["mount", "click", "fill", "send_keys", "observer_intersection", "observer_resize", "execute_script", "evaluate_script"].includes(message.command) || (message.command === "node_action" && ["click", "set", "select_option", "unselect_option", "send_keys", "attach_files"].includes(message.operation));
         if (message.settling === "tracked" && mutating) await settle(pageState);
         else await turn();
+        if (navState) navState.acceptNavigation = false;
         checkJavaScript();
+        await completeNativeNavigation();
         send({ id: message.id, ok: true, value, ...(bundleOutcome ? { bundle_cache: bundleOutcome } : {}), ...(importmapOutcome ? { importmap_cache: importmapOutcome } : {}), ...timing(), ...finishRecording(message, recording) });
       } catch (error) {
+        if (pageState) { pageState.acceptNavigation = false; pageState.nativeNavigation = null; }
         // Prefer a captured JavaScript exception over a generic action failure.
         if (javascriptErrors.length) {
           try { checkJavaScript(); } catch (captured) { error = captured; }
@@ -770,6 +1015,6 @@ async function main() {
   });
   await new Promise(resolve => lines.on("close", resolve));
   await queue;
-  if (window) { pageState?.closeSockets?.(); pageState?.observer?.disconnect(); pageState?.clock?.timers.clear(); await closeWindow(window); }
+  if (window) { pageState?.disposeFormProfile?.(); pageState?.clearBlobURLs?.(); pageState?.closeSockets?.(); pageState?.observer?.disconnect(); pageState?.clock?.timers.clear(); await closeWindow(window); }
 }
 main().catch(error => { process.stderr.write(error.stack + "\n"); process.exitCode = 1; });

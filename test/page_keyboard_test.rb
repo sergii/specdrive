@@ -27,6 +27,22 @@ class PageKeyboardTest < Minitest::Test
     driver&.quit
   end
 
+  def test_selenium_arrow_aliases_dispatch_the_same_page_events
+    app = ->(_) { [200, {"content-type"=>"text/html"}, [<<~HTML]] }
+      <p id="result"></p>
+      <script>
+        document.addEventListener("keydown", e => document.getElementById("result").textContent += e.key + ";");
+        document.addEventListener("keyup", e => document.getElementById("result").textContent += "up:" + e.key + ";");
+      </script>
+    HTML
+    driver = Domstride::CapybaraAdapter::Driver.new(app)
+    driver.visit("/")
+    driver.send_keys(:arrow_right, :arrow_left, :right, :left)
+    assert_equal "ArrowRight;up:ArrowRight;ArrowLeft;up:ArrowLeft;ArrowRight;up:ArrowRight;ArrowLeft;up:ArrowLeft;", driver.find_css("#result").first.all_text
+  ensure
+    driver&.quit
+  end
+
   def test_scroll_intent_preserves_target_without_faking_coordinates
     skip "Logical DOM profile requires Node/jsdom" if ENV["DOMSTRIDE_RUNTIME"] == "bun" || ENV["DOMSTRIDE_ENGINE"] == "happy-dom"
     Domstride::Session.open(dom_profile: "logical") do |page|

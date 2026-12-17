@@ -207,3 +207,7 @@ Optional headed browser capture for Selenium/Cuprite: [Linux Xvfb video backend]
 ### Experimental local documentation export
 
 `domstride docs export --synthetic-reference RUN_DIRECTORY` exports explicitly approved trusted synthetic paired-run evidence to Markdown/MDX and local media. Node.js required; no browser or test rerun. See [scope and limitations](docs/core-extraction-packaging.md).
+
+## Experimental visual evidence
+
+The browserless Capybara driver is not a physical layout engine. The explicitly configured snapshot-chromium experiment renders detached DOM reconstruction, not a live-browser screenshot. For actual rendered evidence from a caller-owned Playwright page, see [visual evidence preview](docs/visual-evidence.md): viewport PNG, measured target bounds, DPR 1/2/3 and offline Before/After for synthetic data. No automatic browser fallback, stable Ruby screenshot API or production publication support.

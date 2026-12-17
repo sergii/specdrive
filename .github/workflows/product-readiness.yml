@@ -1,4 +1,4 @@
-name: Domstride product readiness
+name: "06 Delivery Assurance"
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled]

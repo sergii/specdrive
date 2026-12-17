@@ -67,3 +67,7 @@ Historical tests execute the original Ruby producer at A2 commit fa2426eb27a4d4d
 ### Independent protocol distribution (A6.5)
 
 `node protocol/distribution/build.cjs NEW_DIRECTORY` assembles the standalone experimental walkthrough v1 contract: structural schema, canonical Node/Ruby raw and metadata validators, metadata-only fixture, nine portable conformance vectors, implementation guide and SHA-256 inventory. No Viewer, execution engine, producer runtime or registry publication. Isolated package CI compares file bytes across two builds and executes both language readers from the exported directory. Distribution is not a stable release; the asset loader and rendering remain separate.
+
+## Experimental visual evidence sidecar
+
+[Visual evidence preview](visual-evidence.md) adds a separate synthetic-only live-browser capture/comparison sidecar with PNG integrity metadata, measured viewport-pixel target bounds and offline SVG/Markdown outputs. It is not a stable case-v1 extension; no existing reader, compatibility inventory, package boundary or publication gate changes. Detached reconstruction is a separate evidence kind.

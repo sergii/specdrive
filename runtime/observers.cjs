@@ -49,7 +49,7 @@ function installObservers(win, state) {
       if (!intersections.has(this) && intersections.size >= 64) throw new Error("Observer instance limit exceeded");
       intersections.add(this);
       this.#targets.set(target, null);
-      if (state.observerProfile === "logical-visible") {
+      if (["logical-visible", "logical-visible-manual-resize"].includes(state.observerProfile)) {
         this.#pending.add(target);
         win.setTimeout(() => {
           if (!this.#pending.delete(target) || !this.#targets.has(target)) return;
@@ -76,7 +76,7 @@ function installObservers(win, state) {
     return Array.from(intersections).filter(observer => observer.notify(target, visible)).length;
   };
   // Resize is manual only. Never pretend dimensions are measured from the DOM.
-  if (state.observerProfile === "manual") {
+  if (["manual", "logical-visible-manual-resize"].includes(state.observerProfile)) {
     win.ResizeObserver = class {
       #callback;
       #targets = new Map();
