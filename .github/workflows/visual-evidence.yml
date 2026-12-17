@@ -1,0 +1,36 @@
+name: Specdrive visual evidence integration
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/visual-evidence.yml'
+      - 'lib/domstride/documentation/visual-evidence*'
+      - 'test/visual_evidence_test.cjs'
+      - 'runtime/worker.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: node --test test/visual_evidence_test.cjs
+      - run: node lib/domstride/documentation/visual-evidence-cli.cjs --help
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3.14'
+          bundler-cache: true
+      - name: Verify detached snapshot and explicit diagnostic GC independently
+        run: |
+          export SPECDRIVE_SCREENSHOT_CHROME="$(node -p "require('playwright').chromium.executablePath()")"
+          test -x "$SPECDRIVE_SCREENSHOT_CHROME"
+          bundle exec ruby -Ilib test/snapshot_screenshot_test.rb
+          bundle exec ruby -Ilib test/persistent_worker_test.rb
