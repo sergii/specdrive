@@ -56,6 +56,18 @@ def valid_test_run?(phase)
 end
 
 result[:phases][:database_setup] = run_phase(output, "database-setup", "bin/rails", "db:setup")
+# The pinned single-database SQLite apps fail db:reset after a Chrome run.
+# Snapshot only the disposable CI test DB, before any tests, including WAL state.
+snapshot = nil
+if ENV["LAB_CANDIDATE"] == "blood" && ENV["GITHUB_ACTIONS"] == "true" &&
+    %w[campfire writebook].include?(app) && result[:phases][:database_setup][:exit_code] == 0
+  db = "storage/db/test.sqlite3"
+  abort "Expected test DB" unless File.file?(db)
+  snapshot = File.join(ENV.fetch("RUNNER_TEMP"), "baseline.sqlite3")
+  abort "Snapshot failed" unless system("sqlite3", db, ".backup '#{snapshot}'")
+  result[:reset_method] = "sqlite_snapshot"
+end
+reset_command = snapshot ? ["sqlite3", db, ".restore '#{snapshot}'"] : ["bin/rails", "db:reset"]
 save(output, result)
 if result[:phases][:database_setup][:exit_code] != 0
   result[:status] = "setup_blocked"
@@ -67,7 +79,7 @@ else
   # Retry only the observed Chrome/Capybara teardown incompatibility. Retain the first run.
   if !valid_test_run?(original_browser) && log.include?("invalid argument: * is not a valid URL") &&
       log.include?("ChromeDriver#reset!")
-    result[:phases][:browser_retry_reset] = run_phase(output, "browser-retry-reset", "bin/rails", "db:reset")
+    result[:phases][:browser_retry_reset] = run_phase(output, "browser-retry-reset", *reset_command)
     if result[:phases][:browser_retry_reset][:exit_code] == 0
       shim = File.expand_path("fresh_browser_reset.rb", __dir__)
       result[:phases][:browser_retry] = run_phase(output, "browser-retry", "bin/rails", "test", selected, "--seed", "12345",
@@ -80,7 +92,7 @@ else
   if !baseline || !valid_test_run?(baseline)
     result[:status] = "browser_baseline_blocked"
   else
-    result[:phases][:database_reset] = run_phase(output, "database-reset", "bin/rails", "db:reset")
+    result[:phases][:database_reset] = run_phase(output, "database-reset", *reset_command)
     save(output, result)
     if result[:phases][:database_reset][:exit_code] != 0
       result[:status] = "database_reset_blocked"
@@ -106,6 +118,7 @@ else
           RUBY
         end
         env = driver == :blood ? {} : { "DOMSTRIDE_ASSETS" => "bundle" }
+        env["RUBYOPT"] = [ENV["RUBYOPT"], "-r#{shim}"].compact.join(" ") if driver == :blood && shim
         result[:phases][driver] = run_phase(output, driver.to_s, "bin/rails", "test", selected, "--seed", "12345", env: env)
       ensure
         File.write(helper, original)

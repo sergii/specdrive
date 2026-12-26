@@ -127,6 +127,18 @@ jobs:
         with:
           ruby-version: '4.0.10'
           bundler-cache: true
+      - name: Observe inert click behavior on both WebDriver servers
+        run: |
+          "$BLOOD_BIN" serve --webdriver --port 4444 > results/blood.log 2>&1 &
+          blood=$!
+          chromedriver --port=4445 > results/chrome.log 2>&1 &
+          chrome=$!
+          trap 'kill "$blood" "$chrome" || true' EXIT
+          for port in 4444 4445; do
+            curl -fsS --retry 8 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/status"
+          done
+          node examples/real_apps/inert.mjs | tee results/inert-blood.txt
+          CHROME_BIN="$(command -v google-chrome)" WD_URL=http://127.0.0.1:4445 node examples/real_apps/inert.mjs | tee results/inert-chrome.txt
       - name: Run Cuprite with Blood CDP
         run: |
           "$BLOOD_BIN" serve --cdp --port 9222 > results/cdp.log 2>&1 &
