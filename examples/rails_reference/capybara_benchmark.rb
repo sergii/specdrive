@@ -19,7 +19,7 @@ begin
   CapybaraExpenseScenario.run(page)
   samples = Array.new(repeats) { Benchmark.realtime { iterations.times { CapybaraExpenseScenario.run(page) } } }
   raise "Persistence mismatch" unless ExpenseReference::Expense.count == before + 1 + repeats * iterations && ExpenseReference::Expense.where(description: "Lunch", amount: 25, user_id: 1).count == matching_before + 1 + repeats * iterations
-  puts JSON.pretty_generate(driver: mode, engine: mode == :domstride ? ENV.fetch("DOMSTRIDE_ENGINE", "jsdom") : "chromium", ruby: RUBY_VERSION, rails: Rails.version, persistence_checked: true, iterations: iterations, repeats: repeats, samples: samples, median_seconds: samples.sort[samples.size / 2])
+  puts JSON.pretty_generate(driver: mode, engine: { cuprite: "chromium", blood: "blood" }.fetch(mode) { ENV.fetch("DOMSTRIDE_ENGINE", "jsdom") }, ruby: RUBY_VERSION, rails: Rails.version, persistence_checked: true, iterations: iterations, repeats: repeats, samples: samples, median_seconds: samples.sort[samples.size / 2])
 ensure
   page.driver.quit
 end
