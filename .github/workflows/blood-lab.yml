@@ -10,8 +10,13 @@ permissions:
 jobs:
   rails:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [compare, soak]
     env:
+      SUITE: ${{ matrix.suite }}
       RAILS_ENV: test
       RUBY_YJIT_ENABLE: '0'
       ITERATIONS: '10'
@@ -53,34 +58,19 @@ jobs:
           echo "BUNDLE_GEMFILE=$BUNDLE_GEMFILE" >> "$GITHUB_ENV"
           bundle install
           cp Gemfile.blood.lock results/
-      - name: Run Rails via Blood WebDriver
-        id: blood
-        continue-on-error: true
+      - name: Capture environment
         run: |
-          "$BLOOD_BIN" serve --webdriver --port 4444 > results/webdriver.log 2>&1 &
-          pid=$!
-          trap 'kill "$pid" || true' EXIT
-          curl -fsS --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:4444/status
-          timeout 150 bundle exec ruby examples/rails_reference/blood/benchmark.rb 2>results/blood.err | tee results/blood.json
-      - name: Run DOM controls
-        run: |
-          for engine in jsdom happy-dom; do
-            DOMSTRIDE_ENGINE="$engine" bundle exec ruby examples/rails_reference/capybara_benchmark.rb | tee "results/$engine.json"
-          done
-      - name: Run Chromium control
-        run: |
-          npx playwright install chromium
-          export CHROME_PATH="$(node -p 'require("playwright").chromium.executablePath()')"
-          "$CHROME_PATH" --version
-          CAPYBARA_DRIVER=cuprite bundle exec ruby examples/rails_reference/capybara_benchmark.rb | tee results/chromium.json
+          python3 -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" install psutil==7.0.0
+          echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          { google-chrome --version; chromedriver --version; ruby -v; nproc; free -m; } | tee results/environment.txt
+      - name: Run Selenium Rails experiments
+        run: "$RUNNER_TEMP/env/bin/python examples/rails_reference/blood/lab.py"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: blood-rails
+          name: blood-rails-${{ matrix.suite }}
           path: results/
-      - name: Check Blood results
+      - name: Require Hotwire probe
         if: always()
-        run: |
-          cat results/blood.err || true
-          test "${{ steps.probe.outcome }}" = success
-          test "${{ steps.blood.outcome }}" = success
+        run: test "${{ steps.probe.outcome }}" = success
