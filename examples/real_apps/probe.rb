@@ -89,7 +89,13 @@ else
       original = File.read(helper)
       begin
         # Preserve upstream tests, fixtures and helpers. Replace only driver selection.
+        driver = ENV["LAB_CANDIDATE"] == "blood" ? :blood : :domstride
         File.open(helper, "a") do |file|
+          file.puts
+          if driver == :blood
+            file.puts File.read(File.join(__dir__, "blood_driver.rb"))
+            next
+          end
           file.puts <<~RUBY
             require "domstride/rails"
             class ApplicationSystemTestCase
@@ -99,12 +105,13 @@ else
             end
           RUBY
         end
-        result[:phases][:domstride] = run_phase(output, "domstride", "bin/rails", "test", selected, "--seed", "12345", env: { "DOMSTRIDE_ASSETS" => "bundle" })
+        env = driver == :blood ? {} : { "DOMSTRIDE_ASSETS" => "bundle" }
+        result[:phases][driver] = run_phase(output, driver.to_s, "bin/rails", "test", selected, "--seed", "12345", env: env)
       ensure
         File.write(helper, original)
       end
       reference = baseline[:test_summary]
-      candidate = result[:phases][:domstride]
+      candidate = result[:phases][driver]
       if valid_test_run?(candidate) && candidate[:test_summary]["runs"] == reference["runs"] && candidate[:test_summary]["assertions"] == reference["assertions"]
         result[:status] = "selected_file_passed"
       else
