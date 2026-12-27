@@ -22,12 +22,12 @@ end
 class WebDriverHttp
   include Commands
 
-  def initialize
-    @http = Net::HTTP.new("127.0.0.1", 4444, nil)
+  def initialize(port: 4444, options: {})
+    @http = Net::HTTP.new("127.0.0.1", port, nil)
     @http.max_retries = 0
     @http.read_timeout = 10
     @http.start
-    id = command("/session", capabilities: { alwaysMatch: { browserName: "chrome" } }).fetch("sessionId")
+    id = command("/session", capabilities: { alwaysMatch: { browserName: "chrome", **options } }).fetch("sessionId")
     @base = "/session/#{id}"
   end
 
