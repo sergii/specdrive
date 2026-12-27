@@ -1,0 +1,35 @@
+<!doctype html>
+<html><head><title>Checkout</title><%= csrf_meta_tags %></head>
+<body data-cart="<%= session[:cart] %>">
+  <button data-code="UA">Ukraine</button>
+  <button data-code="DE">Germany</button>
+  <button data-code="FR">France</button>
+  <output id="country"></output>
+  <output id="city"></output>
+  <button id="checkout">Place order</button>
+  <output id="confirmation"></output>
+  <script><%= raw gate %></script>
+  <script>
+    const fixed = <%= session[:fixed] %>;
+    let revision = 0;
+    for (const button of document.querySelectorAll("[data-code]")) {
+      button.onclick = async () => {
+        const mine = ++revision;
+        const code = button.dataset.code;
+        document.querySelector("#country").textContent = code;
+        const data = await (await fetch("/cities?country=" + code)).json();
+        if (!fixed || mine === revision) document.querySelector("#city").textContent = data.city;
+      };
+    }
+    const checkout = document.querySelector("#checkout");
+    checkout.onclick = async () => {
+      const response = await fetch("/orders", {
+        method: "POST",
+        headers: { "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content }
+      });
+      const data = await response.json();
+      document.querySelector("#confirmation").textContent = "Order " + data.id;
+      checkout.disabled = true;
+    };
+  </script>
+</body></html>
