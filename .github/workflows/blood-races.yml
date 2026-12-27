@@ -1,0 +1,65 @@
+name: Blood race discovery
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'examples/rails_reference/race_lab/**'
+      - '.github/workflows/blood-races.yml'
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      RAILS_ENV: test
+      RUBY_YJIT_ENABLE: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify Blood Browser 0.1.3
+        run: |
+          mkdir results
+          npm install --prefix "$RUNNER_TEMP/blood" --ignore-scripts --no-audit --no-fund @context-dot-dev/blood-browser-linux-x64@0.1.3
+          bin="$RUNNER_TEMP/blood/node_modules/@context-dot-dev/blood-browser-linux-x64/bin/blood-browser"
+          echo "51fd76e9780576c2065f21306b19a544ff9d521418a2f18fcab9aa9ae7aca248  $bin" | sha256sum -c -
+          echo "BLOOD_BIN=$bin" >> "$GITHUB_ENV"
+          "$bin" --version
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0.10'
+      - name: Install benchmark bundle
+        run: |
+          cp Gemfile Gemfile.protocol
+          echo 'gem "selenium-webdriver", "4.55.0"' >> Gemfile.protocol
+          echo 'gem "websocket-driver", "~> 0.8"' >> Gemfile.protocol
+          export BUNDLE_GEMFILE="$PWD/Gemfile.protocol"
+          echo "BUNDLE_GEMFILE=$BUNDLE_GEMFILE" >> "$GITHUB_ENV"
+          bundle install
+          cp Gemfile.protocol.lock results/
+          for file in examples/rails_reference/race_lab/*.rb; do ruby -c "$file"; done
+      - name: Discover, replay and verify
+        run: |
+          set -eo pipefail
+          export CHROME_BIN="$(command -v google-chrome)"
+          "$CHROME_BIN" --version
+          chromedriver --version
+          "$BLOOD_BIN" serve --webdriver --port 4444 > results/wd.log 2>&1 &
+          wd=$!
+          chromedriver --port=4445 > results/chrome.log 2>&1 &
+          chrome=$!
+          trap 'kill "$wd" "$chrome" || true' EXIT
+          curl -fsS --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:4445/status
+          curl -fsS --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:4444/status
+          echo
+          timeout 360 bundle exec ruby examples/rails_reference/race_lab/run.rb 2> >(tee results/errors.log >&2) | tee results/samples.jsonl
+          ruby examples/rails_reference/race_lab/verify.rb
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blood-races
+          path: results/
