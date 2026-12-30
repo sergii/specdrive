@@ -6,6 +6,14 @@ Fast interactions. Real behavior.
 
 Experimental browserless-first interaction testing for Ruby applications. Inspired by [rails-jsdom](https://github.com/jakehow/rails-jsdom). This initial prototype is independently implemented; no upstream source is copied.
 
+## Try an existing Rails feature with Blood Browser
+
+[Install from GitHub and compare RSpec or Turnip scenarios](docs/blood.md).
+The optional `:specdrive_blood` Capybara driver starts a local Blood WebDriver
+on demand through Selenium. Run `bundle exec specdrive setup --blood` once
+and `bundle exec specdrive doctor --blood` to check it. Existing DOM defaults,
+Happy DOM, jsdom and the app's Chrome driver remain available.
+
 ## Quick start
 
 Requires Ruby 3.3+, Node 22+ (or experimental Bun) and npm.

@@ -6,6 +6,13 @@ require "tmpdir"
 module Specdrive
   module RailsSupport
     def self.driver_name(env: ENV)
+      if env.key?("SPECDRIVE_DRIVER")
+        require_relative "../specdrive/capybara"
+        name = env.fetch("SPECDRIVE_DRIVER").to_sym
+        raise ArgumentError, "Unregistered Capybara driver: #{name.inspect}" unless Capybara.drivers[name]
+        return name
+      end
+
       case env.fetch("DOMSTRIDE_DRIVER", "domstride")
       when "domstride" then :domstride
       when "browser"

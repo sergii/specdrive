@@ -1,3 +1,26 @@
 #!/usr/bin/env ruby
-# Delegate to the existing command implementation during the namespace transition.
-load File.expand_path("domstride", __dir__)
+# Keep existing DOM commands and the legacy executable unchanged.
+unless [%w[setup --blood], %w[doctor --blood]].include?(ARGV)
+  load File.expand_path("domstride", __dir__)
+  exit
+end
+
+require "specdrive/blood/runtime"
+begin
+  if ARGV.first == "setup"
+    puts "Blood Browser: #{Specdrive::Blood::Runtime.setup!}"
+  else
+    require "specdrive/capybara"
+    Specdrive::Blood::Runtime.verify!(Specdrive::Blood::Runtime.cache) if File.executable?(Specdrive::Blood::Runtime.executable)
+    driver = Capybara.drivers[:specdrive_blood].call(nil)
+    begin
+      driver.visit("data:text/html,%3Cbutton%20id%3Dready%3EReady%3C/button%3E")
+      raise Specdrive::Error, "Blood WebDriver probe failed" unless driver.find_css("#ready").first&.visible_text == "Ready"
+      puts "Blood Browser #{Specdrive::Blood::Runtime::VERSION}: WebDriver OK"
+    ensure
+      driver.quit
+    end
+  end
+rescue Specdrive::Error, SystemCallError, ArgumentError => e
+  abort "SpecDrive: #{e.message}"
+end
