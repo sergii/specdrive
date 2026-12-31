@@ -165,4 +165,63 @@ class AssetsTest < Minitest::Test
       end
     end
   end
+  def test_desktop_stylesheets_use_rack_imports_and_preserve_link_identity
+    requests = []
+    app = lambda do |env|
+      path = env["PATH_INFO"]
+      requests << path
+      case path
+      when "/"
+        [200, {"content-type" => "text/html"}, [<<~HTML]]
+          <!doctype html><html><head>
+          <link rel="stylesheet" href="/assets/app.css" data-turbo-track="reload">
+          </head><body><section id="cards_container">
+          <div class="board-tools card" id="top"><button>Add a card</button></div>
+          <div class="cards"><div class="board-tools card" id="column"><button>Add a card</button></div></div>
+          </section></body></html>
+        HTML
+      when "/assets/app.css"
+        [200, {"content-type" => "text/css"}, ['@import "./layout.css" layer(components);']]
+      when "/assets/layout.css"
+        [200, {"content-type" => "text/css"}, ['.board-tools.card { @media (max-width: 639px) { .cards & { display:none; } } @media (min-width: 640px) { #cards_container > & { display:none; } } }']]
+      else
+        [404, {}, []]
+      end
+    end
+    open_assets(app, engine: "jsdom31", media_profile: "static-desktop", stylesheet_profile: "desktop-linked") do |page|
+      page.visit("/")
+      assert_equal ["/", "/assets/app.css", "/assets/layout.css"], requests
+      assert_equal "none", page.evaluate_script("getComputedStyle(document.getElementById('top')).display")
+      refute_equal "none", page.evaluate_script("getComputedStyle(document.getElementById('column')).display")
+      assert_equal "/assets/app.css", page.evaluate_script("document.querySelector('link[data-turbo-track]').getAttribute('href')")
+      assert_equal 1, page.evaluate_script("document.querySelectorAll('style[data-specdrive-stylesheet]').length")
+    end
+  end
+
+  def test_stylesheet_profile_is_off_by_default
+    requests = []
+    app = lambda do |env|
+      requests << env["PATH_INFO"]
+      [200, {"content-type" => "text/html"}, ['<link rel="stylesheet" href="/app.css"><p id="result">Visible</p>']]
+    end
+    open_assets(app) do |page|
+      page.visit("/")
+      assert_equal ["/"], requests
+      assert_equal "Visible", page.text("#result")
+    end
+  end
+
+  def test_invalid_stylesheet_response_fails_explicitly
+    app = lambda do |env|
+      if env["PATH_INFO"] == "/"
+        [200, {"content-type" => "text/html"}, ['<link rel="stylesheet" href="/app.css">']]
+      else
+        [200, {"content-type" => "text/html"}, ["Not CSS"]]
+      end
+    end
+    open_assets(app, engine: "jsdom31", media_profile: "static-desktop", stylesheet_profile: "desktop-linked") do |page|
+      assert_match(/Unsupported stylesheet MIME/, assert_raises(Domstride::Error) { page.visit("/") }.message)
+    end
+  end
+
 end
